@@ -21,13 +21,15 @@ const areaClass =
  * Corregir lo que salió del documento (o escribir uno a mano): título, descripción, gravedad, tipo, fuente, cita del
  * documento y ejemplos Dado/Cuando/Entonces. `rule` = editar esa; sin `rule` = agregar una nueva.
  */
-export function RuleEditor({ rule, busy, onCancel, onSave }: {
+export function RuleEditor({ rule, defaultClase, busy, onCancel, onSave }: {
   rule?: RulePreview
+  /** En el apartado de requerimientos (o de reglas) lo nuevo ya es de esa clase */
+  defaultClase?: RuleClass
   busy: boolean
   onCancel: () => void
   onSave: (body: RuleEdit | RuleNew) => void
 }) {
-  const [clase, setClase] = useState<RuleClass>(rule?.clase ?? 'regla')
+  const [clase, setClase] = useState<RuleClass>(rule?.clase ?? defaultClase ?? 'regla')
   const [title, setTitle] = useState(rule?.title ?? '')
   const [description, setDescription] = useState(rule?.description ?? '')
   const [severity, setSeverity] = useState<Severity>(rule?.severity ?? 'media')
@@ -57,14 +59,14 @@ export function RuleEditor({ rule, busy, onCancel, onSave }: {
 
   return (
     <Modal onClose={onCancel} className="max-w-2xl p-5 sm:p-6">
-      <h2 className="font-semibold">{rule ? `Editar ${rule.id}` : 'Agregar a mano'}</h2>
+      <h2 className="font-semibold">{rule ? `Editar ${rule.id}` : clase === 'requerimiento' ? 'Agregar un requerimiento funcional' : defaultClase ? 'Agregar una regla de negocio' : 'Agregar a mano'}</h2>
       <p className="mt-1 text-sm text-slate-500">
         {rule
           ? 'Corrige lo que la IA sacó del documento. Si estaba aprobada y cambias su texto o sus ejemplos, vuelve a borrador para revisarla otra vez.'
           : 'Sin IA: entra como borrador para que la revises y la apruebes.'}
       </p>
       <div className="mt-4 space-y-3">
-        {!rule && (
+        {!rule && !defaultClase && (
           <div>
             <Label>Qué es</Label>
             <SegmentedControl

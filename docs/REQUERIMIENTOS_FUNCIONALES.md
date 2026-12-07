@@ -13,8 +13,13 @@ negocio, leer en la app el documento PDF o Word que se sube, y un apartado para 
 - Las pruebas se ligan igual: `def test_rf001_…` o `@pytest.mark.regla("RF-001")`.
 - El importador (IA) clasifica cada punto del documento (`clase`: regla o requerimiento) y numera cada clase por separado
   (RN-001, RN-002… y RF-001, RF-002…).
-- Pantalla: la tabla «Aprobación de reglas y requerimientos» filtra por Todo / Reglas de negocio / Requerimientos
-  funcionales, marca cada fila con RN o RF y cuenta cuántos hay de cada uno. «Escribe con tus palabras» deja elegir la clase.
+- **Cada uno tiene su apartado.**
+  - Configuración tiene las pestañas General · **Reglas de negocio** · **Requerimientos funcionales**.
+  - El documento se sube una vez (en cualquiera de las dos) y de ahí salen las dos cosas.
+  - Cada pestaña muestra solo lo suyo: preguntas, tabla de aprobación («Aprobación de reglas de negocio» / «Aprobación de requerimientos funcionales»), agregar a mano y «Escribe con tus palabras» ya de esa clase, y el documento con sus citas marcadas.
+  - «Preparar todo» es uno solo para los dos (las pruebas se generan y corren juntas).
+  - Si el documento no trajo requerimientos, su pestaña lo dice y deja agregarlos a mano.
+- En el reporte, la pestaña «Reglas y requerimientos» muestra los resultados en dos tarjetas separadas («Reglas de negocio» y «Requerimientos funcionales»), cada una con su resumen (cumplen / no cumplen / sin verificar).
 
 ## 2. Leer el documento subido
 
@@ -55,6 +60,7 @@ En cada fila, «Editar» abre un formulario con título, descripción, gravedad,
   - `app/db.py`: tabla `rules_document`.
   - `app/analyses/reglas_store.py`.
 - Frontend:
+  - Pestaña «Requerimientos funcionales» en `SettingsPage.tsx`; resultados separados en `RulesTab.tsx`.
   - `RuleEditor.tsx` y `DocumentTextCard.tsx` (nuevos).
   - `RulesApprovalTable.tsx`, `WriteRuleCard.tsx`, `RulesSettings.tsx`.
   - `types.ts`, `rules.api.ts`, `endpoints.ts`, ícono `pencil`.
@@ -70,4 +76,4 @@ En cada fila, «Editar» abre un formulario con título, descripción, gravedad,
 - Frontend:
   - `tsc -b` y `oxlint` sin errores.
   - `vitest`: 90 pasan.
-  - Playwright: pasan la prueba nueva y las de reglas que tocan la tabla.
+  - Playwright: pasan las 29 pruebas de punta a punta, incluida la del apartado de requerimientos.

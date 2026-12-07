@@ -153,7 +153,8 @@ function Row({ rule, open, selected, editable, busy, onToggle, onSelect, onResol
 }
 
 /** Tabla de aprobación (docs/PROPUESTA_REGLAS_VERIFICABLES.md §5, fase 1): lo importado entra en borrador y solo lo aprobado se verifica. */
-export function RulesApprovalTable({ repoId, data }: { repoId: string; data: ProjectRules }) {
+/** `clase`: tabla de un solo apartado (reglas de negocio o requerimientos funcionales); sin ella, las dos con filtro */
+export function RulesApprovalTable({ repoId, data, clase }: { repoId: string; data: ProjectRules; clase?: RuleClass }) {
   const queryClient = useQueryClient()
   const source = data.active === 'repo' ? data.repo : data.uploaded
   const rules = source?.valid ? source.rules : []
@@ -164,7 +165,8 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [openIds, setOpenIds] = useState<Set<string>>(new Set())
   const [messages, setMessages] = useState<string[]>([])
-  const [kind, setKind] = useState<ClassFilter>('todas')
+  const [picked, setKind] = useState<ClassFilter>('todas')
+  const kind: ClassFilter = clase ?? picked
   // La que se está editando, 'nueva' = agregar a mano
   const [editing, setEditing] = useState<RulePreview | 'nueva' | null>(null)
   const [removing, setRemoving] = useState<RulePreview | null>(null)
@@ -214,13 +216,14 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
     onError: (e) => toast(e.message, { tone: 'err' }),
   })
 
-  if (rules.length === 0) return null
+  if (rules.length === 0 && !clase) return null
   const needsDecision = (r: RulePreview) => approval(r) === 'borrador' && (r.doubts ?? []).length > 0
   const shown = rules
     .filter((r) => kind === 'todas' || classOf(r) === kind)
     .filter((r) => filter === 'todas' || (filter === 'decision' ? needsDecision(r) : approval(r) === filter))
   const requirements = rules.filter((r) => classOf(r) === 'requerimiento').length
-  const drafts = rules.filter((r) => approval(r) === 'borrador')
+  const inKind = rules.filter((r) => kind === 'todas' || classOf(r) === kind)
+  const drafts = inKind.filter((r) => approval(r) === 'borrador')
   const ready = drafts.filter((r) => (r.doubts ?? []).length === 0)
   const toggle = (set: Set<string>, id: string) => {
     const next = new Set(set)
@@ -233,7 +236,7 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
   return (
     <Card className="p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-        <h2 className="font-semibold">Aprobación de reglas y requerimientos</h2>
+        <h2 className="font-semibold">{clase === 'requerimiento' ? 'Aprobación de requerimientos funcionales' : clase === 'regla' ? 'Aprobación de reglas de negocio' : 'Aprobación de reglas y requerimientos'}</h2>
         <div role="group" aria-label="Filtrar reglas" className="flex gap-1">
           {FILTERS.map((f) => (
             <Button key={f.id} variant={filter === f.id ? 'secondary' : 'ghost'} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
@@ -242,16 +245,22 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
           ))}
         </div>
       </div>
-      <div className="mb-2 flex flex-wrap items-center gap-2">
+      {!clase && <div className="mb-2 flex flex-wrap items-center gap-2">
         <SegmentedControl options={[...CLASSES]} value={kind} onChange={setKind} />
         <span className="text-xs text-slate-500">
           {rules.length - requirements} regla{rules.length - requirements === 1 ? '' : 's'} de negocio · {requirements} requerimiento{requirements === 1 ? '' : 's'} funcional{requirements === 1 ? '' : 'es'}
         </span>
-      </div>
+      </div>}
       <p className="mb-3 text-sm text-slate-500">
-        {drafts.length === 0
-          ? `Las ${rules.length} reglas están aprobadas.`
-          : `${drafts.length} de ${rules.length} reglas son borrador: revísalas, resuelve sus dudas y apruébalas. Solo las aprobadas se verifican.`}
+        {inKind.length === 0
+          ? `Todavía no hay ${clase === 'requerimiento' ? 'requerimientos funcionales' : 'reglas de negocio'}: agrégalos con «Agregar a mano».`
+          : kind === 'requerimiento'
+          ? drafts.length === 0
+            ? `Los ${inKind.length} requerimientos están aprobados.`
+            : `${drafts.length} de ${inKind.length} requerimientos son borrador: revísalos, resuelve sus dudas y apruébalos. Solo los aprobados se verifican.`
+          : drafts.length === 0
+          ? `Las ${inKind.length} reglas están aprobadas.`
+          : `${drafts.length} de ${inKind.length} reglas son borrador: revísalas, resuelve sus dudas y apruébalas. Solo las aprobadas se verifican.`}
         {fromRepo && editable && ' Son las reglas del repositorio: lo que cambies se guarda en su copia, no en GitHub. Descarga el archivo y haz commit.'}
         {fromRepo && !editable && ' El archivo del repositorio tiene errores: corrígelo para poder aprobar.'}
       </p>
@@ -320,6 +329,7 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
       {editing && (
         <RuleEditor
           rule={editing === 'nueva' ? undefined : editing}
+          defaultClase={clase}
           busy={edit.isPending}
           onCancel={() => setEditing(null)}
           onSave={(body) => edit.mutate({ id: editing === 'nueva' ? null : editing.id, body })}

@@ -18,7 +18,7 @@ const TABS: { value: ReportTab; label: string }[] = [
   { value: 'hallazgos', label: 'Hallazgos' },
   { value: 'cobertura', label: 'Cobertura' },
   { value: 'complejidad', label: 'Complejidad' },
-  { value: 'reglas', label: 'Reglas' },
+  { value: 'reglas', label: 'Reglas y requerimientos' },
 ]
 
 export default function ReportPage() {

@@ -6,8 +6,8 @@ import { cn } from '@/shared/utils/cn'
 import { useAppChanges } from '@/features/editor/api/changes.api'
 import { useProjectRules, useReportRules } from '../api/rules.api'
 import { useFixRule } from '../hooks/useFixRule'
-import type { BusinessRuleResult, BusinessRules } from '../types'
-import { draftCount, filterRules, LEVEL, LIGHT, OUTCOME, plain, plainSummary, RESULTS_ID, STATUS, testFunction, type StatusFilter } from '../utils/rules'
+import type { BusinessRuleResult, BusinessRules, RuleClass, RuleStatus } from '../types'
+import { CLASS_TEXT, classOfId, draftCount, filterRules, LEVEL, LIGHT, OUTCOME, plain, plainSummary, RESULTS_ID, STATUS, testFunction, type StatusFilter } from '../utils/rules'
 import { RulesSettings } from './RulesSettings'
 
 const FILTERS: { value: StatusFilter; label: string }[] = [
@@ -175,9 +175,6 @@ export function RulesTab({ repoId, reportId, weight = 0 }: { repoId: string; rep
  */
 function RuleResults({ repoId, reportId, weight }: { repoId: string; reportId: string; weight: number }) {
   const { data, error, isPending, refetch } = useReportRules(repoId, reportId)
-  const [status, setStatus] = useState<StatusFilter>('todas')
-  const [open, setOpen] = useState<string | null>(null)
-  const fixed = useFixedRules(repoId)
 
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />
   if (isPending) return <PageLoader />
@@ -210,14 +207,47 @@ function RuleResults({ repoId, reportId, weight }: { repoId: string; reportId: s
       </Card>
     )
 
+  // Reglas de negocio y requerimientos funcionales: cada uno en su propia tarjeta, con su propio resumen
+  const groups = (['regla', 'requerimiento'] as const)
+    .map((clase) => ({ clase, rules: data.rules.filter((r) => classOfId(r.id) === clase) }))
+    .filter((g) => g.rules.length)
+  if (!groups.length) groups.push({ clase: 'regla', rules: [] })
+  return (
+    <div className="space-y-6">
+      {groups.map((g, i) => (
+        <ResultsCard
+          key={g.clase}
+          first={i === 0}
+          clase={g.clase}
+          repoId={repoId}
+          weight={weight}
+          data={{ ...data, rules: g.rules, summary: summarize(g.rules), regressions: data.regressions?.filter((id) => classOfId(id) === g.clase) }}
+        />
+      ))}
+    </div>
+  )
+}
+
+const summarize = (rules: BusinessRuleResult[]): BusinessRules['summary'] => {
+  const count = (st: RuleStatus) => rules.filter((r) => r.status === st).length
+  return {
+    total: rules.length, cumple: count('cumple'), no_cumple: count('no_cumple'), sin_verificar: count('sin_verificar'),
+    prueba_rota: count('prueba_rota'), no_implementada: count('no_implementada'), fuera_del_codigo: count('fuera_del_codigo'),
+  }
+}
+
+function ResultsCard({ data, clase, first, repoId, weight }: { data: BusinessRules; clase: RuleClass; first: boolean; repoId: string; weight: number }) {
+  const [status, setStatus] = useState<StatusFilter>('todas')
+  const [open, setOpen] = useState<string | null>(null)
+  const fixed = useFixedRules(repoId)
   const list = filterRules(data.rules, status)
   const { summary } = data
 
   return (
-    <Card id={RESULTS_ID} className="overflow-hidden">
+    <Card id={first ? RESULTS_ID : undefined} className="overflow-hidden" aria-label={CLASS_TEXT[clase].title}>
       <div className="p-4 sm:px-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <h2 className="font-semibold">Reglas de negocio · {data.project}</h2>
+          <h2 className="font-semibold">{CLASS_TEXT[clase].title} · {data.project}</h2>
           <p className="text-xs text-slate-400 mt-0.5 font-mono truncate">{data.source}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2" aria-label="Resumen de reglas">
@@ -234,7 +264,7 @@ function RuleResults({ repoId, reportId, weight }: { repoId: string; reportId: s
       )}
       {!!data.regressions?.length && (
         <p role="alert" className="px-4 sm:px-5 py-3 text-sm border-b border-rose-100 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200">
-          {data.regressions.length === 1 ? 'Dejó de cumplirse' : `Dejaron de cumplirse ${data.regressions.length} reglas`} desde el análisis #{data.previous_num}:{' '}
+          {data.regressions.length === 1 ? 'Dejó de cumplirse' : `Dejaron de cumplirse ${data.regressions.length} ${CLASS_TEXT[clase].plural}`} desde el análisis #{data.previous_num}:{' '}
           {data.regressions
             .map((id) => {
               const r = data.rules.find((x) => x.id === id)
@@ -244,7 +274,7 @@ function RuleResults({ repoId, reportId, weight }: { repoId: string; reportId: s
           . Míralas primero: algo que cambió en el código las rompió.
         </p>
       )}
-      <Notices data={data} repoId={repoId} />
+      {first && <Notices data={data} repoId={repoId} />}
       <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
         <SegmentedControl options={FILTERS} value={status} onChange={setStatus} />
         <Link to={paths.settings(repoId)} className="hidden sm:block text-xs text-slate-400 hover:underline" title="El peso de las reglas en el score se cambia en Configuración → General">
@@ -253,14 +283,14 @@ function RuleResults({ repoId, reportId, weight }: { repoId: string; reportId: s
       </div>
 
       {!summary.total ? (
-        <EmptyState icon="doc" title={`${data.source} no declara reglas`} />
+        <EmptyState icon="doc" title={`${data.source} no declara ${CLASS_TEXT[clase].plural}`} />
       ) : !list.length ? (
         <EmptyState title="Sin reglas con ese estado" />
       ) : (
         <table className="block md:table w-full text-sm">
           <thead className="hidden md:table-header-group text-left text-xs text-slate-400 uppercase tracking-wide">
             <tr className="border-b border-slate-100 dark:border-slate-800">
-              <th className="px-5 py-2 font-medium">Regla</th>
+              <th className="px-5 py-2 font-medium">{clase === 'requerimiento' ? 'Requerimiento' : 'Regla'}</th>
               <th className="px-3 py-2 font-medium">
                 Severidad{' '}
                 <InfoTip label="Severidad">

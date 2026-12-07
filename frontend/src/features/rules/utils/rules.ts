@@ -1,6 +1,6 @@
 import type { CHIP_TONES } from '@/shared/ui/styles'
 import type {
-  BusinessRuleResult, Crosscheck, Harness, HarnessOrigin, MapSummary, MatrixCell, PermissionMatrix, RuleLevel, RulesPrecheck, RuleStatus, RuleTestState,
+  BusinessRuleResult, Crosscheck, ProjectRules, RuleClass, RulePreview, Harness, HarnessOrigin, MapSummary, MatrixCell, PermissionMatrix, RuleLevel, RulesPrecheck, RuleStatus, RuleTestState,
   RuleTestsView, RulesValidation, RuleTestRun, SmokeStatus, StrengthStatus, SupportEvidence, TestOutcome,
 } from '../types'
 
@@ -370,4 +370,19 @@ export function parseDoubt(text: string): ParsedDoubt {
   const m = /^(.*?)\s*\(\s*S[ií]\s*=\s*(.*?)\s*;\s*No\s*=\s*(.*?)\s*\)\s*$/s.exec(text.trim())
   if (!m) return { question: text.trim(), yes: null, no: null }
   return { question: m[1], yes: m[2], no: m[3] }
+}
+
+// ─── Reglas de negocio (RN-###) y requerimientos funcionales (RF-###): mismo archivo, cada uno en su apartado ───
+
+export const classOfId = (id: string): RuleClass => (id.toUpperCase().startsWith('RF-') ? 'requerimiento' : 'regla')
+
+export const CLASS_TEXT: Record<RuleClass, { title: string; plural: string; one: string; prefix: string }> = {
+  regla: { title: 'Reglas de negocio', plural: 'reglas', one: 'regla', prefix: 'RN' },
+  requerimiento: { title: 'Requerimientos funcionales', plural: 'requerimientos', one: 'requerimiento', prefix: 'RF' },
+}
+
+/** Las reglas del proyecto de una sola clase (el documento y el archivo son los mismos; solo cambia lo que se ve) */
+export function onlyClass(data: ProjectRules, clase: RuleClass): ProjectRules {
+  const keep = <T extends { rules: RulePreview[] } | null>(src: T): T => (src ? { ...src, rules: src.rules.filter((r) => classOfId(r.id) === clase) } : src)
+  return { ...data, repo: keep(data.repo), uploaded: keep(data.uploaded) }
 }

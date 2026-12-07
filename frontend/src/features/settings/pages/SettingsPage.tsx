@@ -5,17 +5,18 @@ import { ErrorState, PageHeader, PageLoader, Tabs } from '@/shared/ui'
 import { useConfig } from '../api/config.api'
 import { SettingsForm } from '../components/SettingsForm'
 
-type SettingsTab = 'general' | 'reglas'
+type SettingsTab = 'general' | 'reglas' | 'requerimientos'
 
 const TABS: { value: SettingsTab; label: string }[] = [
   { value: 'general', label: 'General' },
   { value: 'reglas', label: 'Reglas de negocio' },
+  { value: 'requerimientos', label: 'Requerimientos funcionales' },
 ]
 
 export default function SettingsPage() {
   const { repoId = '' } = useParams()
   const [params, setParams] = useSearchParams()
-  const tab: SettingsTab = params.get('tab') === 'reglas' ? 'reglas' : 'general'
+  const tab: SettingsTab = params.get('tab') === 'reglas' ? 'reglas' : params.get('tab') === 'requerimientos' ? 'requerimientos' : 'general'
   const setTab = (t: SettingsTab) =>
     setParams(
       (p) => {
@@ -38,6 +39,10 @@ export default function SettingsPage() {
             <>
               Reglas de negocio de <b>{name}</b>: importa el documento de requisitos y el programa las prepara y verifica.
             </>
+          ) : tab === 'requerimientos' ? (
+            <>
+              Requerimientos funcionales de <b>{name}</b>: salen del mismo documento de requisitos y se aprueban, prueban y verifican igual que las reglas.
+            </>
           ) : (
             <>
               Ajustes del proyecto <b>{name}</b>. Se guardan en <code className="font-mono">.ia_voy.toml</code>.
@@ -46,8 +51,9 @@ export default function SettingsPage() {
         }
       />
       <Tabs className="mb-6" options={TABS} value={tab} onChange={setTab} />
-      {tab === 'reglas' ? (
-        <RulesSettings repoId={repoId} />
+      {tab === 'reglas' || tab === 'requerimientos' ? (
+        // key: cada apartado guarda su propio paso del flujo
+        <RulesSettings key={tab} repoId={repoId} clase={tab === 'reglas' ? 'regla' : 'requerimiento'} />
       ) : config.error ? (
         <ErrorState error={config.error} onRetry={() => void config.refetch()} />
       ) : !config.data ? (

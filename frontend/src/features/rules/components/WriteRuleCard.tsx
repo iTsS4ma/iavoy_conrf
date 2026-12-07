@@ -7,10 +7,10 @@ import type { RuleClass } from '../types'
 import { projectRulesQuery, rulesApi } from '../api/rules.api'
 
 /** «Escribe una regla con tus palabras» (docs/PLAN_REGLAS_AUTOMATICO.md, paso 5): la IA la redacta y entra en borrador. */
-export function WriteRuleCard({ repoId, canWrite }: { repoId: string; canWrite?: boolean }) {
+export function WriteRuleCard({ repoId, canWrite, clase: fixed }: { repoId: string; canWrite?: boolean; clase?: RuleClass }) {
   const queryClient = useQueryClient()
   const [text, setText] = useState('')
-  const [clase, setClase] = useState<RuleClass>('regla')
+  const [clase, setClase] = useState<RuleClass>(fixed ?? 'regla')
   const write = useMutation({
     mutationFn: () => rulesApi.writeRule(repoId, text, clase),
     onSuccess: (saved) => {
@@ -23,18 +23,20 @@ export function WriteRuleCard({ repoId, canWrite }: { repoId: string; canWrite?:
 
   return (
     <Card className="p-5 sm:p-6">
-      <h2 className="font-semibold">Escribe una regla o un requerimiento con tus palabras</h2>
+      <h2 className="font-semibold">{fixed === 'requerimiento' ? 'Escribe un requerimiento con tus palabras' : fixed === 'regla' ? 'Escribe una regla con tus palabras' : 'Escribe una regla o un requerimiento con tus palabras'}</h2>
       <p className="mt-1 text-sm text-slate-500">
         {clase === 'regla'
           ? 'Por ejemplo: «un descuento de más del 20% lo aprueba el gerente». La IA la convierte en una regla de negocio con ejemplos y te pregunta lo que falte; entra como borrador para que la apruebes.'
           : 'Por ejemplo: «el usuario puede buscar productos por nombre». La IA lo convierte en un requerimiento funcional con ejemplos y te pregunta lo que falte; entra como borrador para que lo apruebes.'}
       </p>
+      {!fixed && (
       <SegmentedControl
-        className="mt-3"
-        options={[{ value: 'regla', label: 'Regla de negocio' }, { value: 'requerimiento', label: 'Requerimiento funcional' }]}
-        value={clase}
-        onChange={setClase}
-      />
+          className="mt-3"
+          options={[{ value: 'regla', label: 'Regla de negocio' }, { value: 'requerimiento', label: 'Requerimiento funcional' }]}
+          value={clase}
+          onChange={setClase}
+        />
+      )}
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}

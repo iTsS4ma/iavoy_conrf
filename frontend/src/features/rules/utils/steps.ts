@@ -38,15 +38,20 @@ export function nextAction(rules: RulePreview[], contradictions = 0): { text: st
     return { text: `Te propuse ${proposed} regla${proposed === 1 ? '' : 's'}: dime cuáles aplican a tu sistema.`, step: 1, label: 'Revisar' }
   const drafts = rules.filter(isDraft)
   const asking = drafts.filter(hasDoubts).length
+  // En el apartado de requerimientos funcionales (todos RF-###) se habla de requerimientos
+  const rf = rules.every((r) => r.id.toUpperCase().startsWith('RF-'))
+  const one = rf ? 'requerimiento' : 'regla'
   if (asking > 0)
-    return { text: `Tienes ${asking} regla${asking === 1 ? '' : 's'} con preguntas por contestar.`, step: 1, label: 'Contestar' }
+    return { text: `Tienes ${asking} ${one}${asking === 1 ? '' : 's'} con preguntas por contestar.`, step: 1, label: 'Contestar' }
   if (drafts.length)
     return {
-      text: `Pulsa «Preparar todo»: aprueba ${drafts.length === 1 ? 'la regla en borrador' : `las ${drafts.length} reglas en borrador`} y las comprueba.`,
+      text: rf
+        ? `Pulsa «Preparar todo»: aprueba ${drafts.length === 1 ? 'el requerimiento en borrador' : `los ${drafts.length} requerimientos en borrador`} y los comprueba.`
+        : `Pulsa «Preparar todo»: aprueba ${drafts.length === 1 ? 'la regla en borrador' : `las ${drafts.length} reglas en borrador`} y las comprueba.`,
       step: 2,
       label: 'Ir a «Preparar todo»',
     }
-  return { text: 'Todas las reglas están aprobadas: ya puedes pulsar «Preparar todo».', step: 2, label: 'Ir a «Preparar todo»' }
+  return { text: rf ? 'Todos los requerimientos están aprobados: ya puedes pulsar «Preparar todo».' : 'Todas las reglas están aprobadas: ya puedes pulsar «Preparar todo».', step: 2, label: 'Ir a «Preparar todo»' }
 }
 
 export interface Question {

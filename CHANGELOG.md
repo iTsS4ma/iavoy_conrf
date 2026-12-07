@@ -8,7 +8,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 - Requerimientos funcionales con el mismo flujo que las reglas de negocio (docs/REQUERIMIENTOS_FUNCIONALES.md): en
   `reglas_negocio.toml` conviven `RN-###` (regla de negocio) y `RF-###` (requerimiento funcional). El importador saca las dos
   clases del documento (numeradas por separado), y aprobación, dudas, pruebas generadas (`test_rf###_…` o
-  `@pytest.mark.regla("RF-001")`), prueba de fuerza y reporte las tratan igual. La tabla filtra por clase y marca RN/RF;
+  `@pytest.mark.regla("RF-001")`), prueba de fuerza y reporte las tratan igual. Cada uno tiene su apartado: pestañas «Reglas de negocio» y «Requerimientos funcionales» en Configuración (un solo documento para los dos) y tarjetas de resultados separadas en el reporte;
   «Escribe con tus palabras» deja elegir regla o requerimiento.
 - Editar lo que salió del documento: corregir título, descripción, gravedad, tipo, fuente, cita y ejemplos
   (`PUT /api/projects/{id}/reglas/regla/{rule_id}`; si cambia la cita se vuelve a buscar en el documento y si una aprobada

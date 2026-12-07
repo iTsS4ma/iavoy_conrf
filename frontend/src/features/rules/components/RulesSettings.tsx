@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { toast } from '@/shared/hooks/useToast'
 import { Button, Card, Chip, ErrorState, Icon, PageLoader, Spinner } from '@/shared/ui'
 import { documentTextQuery, projectRulesQuery, rulesApi, RULES_FILENAME, useProjectRules } from '../api/rules.api'
-import type { ImportedRules, ProjectRules, RulesValidation } from '../types'
-import { baseName, INVALID_DOCUMENT, isDocument, NO_AI_FOR_DOCUMENTS, proposalDetail, saveText } from '../utils/rules'
+import type { ImportedRules, ProjectRules, RuleClass, RulesValidation } from '../types'
+import { baseName, INVALID_DOCUMENT, isDocument, NO_AI_FOR_DOCUMENTS, onlyClass, proposalDetail, saveText } from '../utils/rules'
 import { useImportRules } from '../hooks/useImportRules'
 import { AutoVerifyCard } from './AutoVerifyCard'
 import { ConcordanceCard } from './ConcordanceCard'
@@ -282,23 +282,30 @@ function RegexHelp() {
  * Reglas de negocio de un proyecto: cuatro pasos, uno a la vez, con la siguiente acción siempre a la vista. Vive en
  * Configuración → Reglas y en la pestaña Reglas del reporte (`inReport`: el paso «Resultado» baja a los resultados).
  */
-export function RulesSettings({ repoId, inReport = false }: { repoId: string; inReport?: boolean }) {
+export function RulesSettings({ repoId, inReport = false, clase }: { repoId: string; inReport?: boolean; clase?: RuleClass }) {
   const { data, error, refetch, isPlaceholderData } = useProjectRules(repoId)
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />
   if (!data || isPlaceholderData) return <PageLoader />
-  return <RulesFlow repoId={repoId} data={data} inReport={inReport} />
+  return <RulesFlow repoId={repoId} all={data} inReport={inReport} clase={clase} />
 }
 
-function RulesFlow({ repoId, data, inReport }: { repoId: string; data: ProjectRules; inReport: boolean }) {
+/**
+ * `clase`: el apartado de las reglas de negocio (RN) o de los requerimientos funcionales (RF). El documento, su importación
+ * y «Preparar todo» son de los dos; preguntas, aprobación y lectura del documento muestran solo los de ese apartado.
+ */
+function RulesFlow({ repoId, all, inReport, clase }: { repoId: string; all: ProjectRules; inReport: boolean; clase?: RuleClass }) {
+  const data = clase ? onlyClass(all, clase) : all
   const source = data.active === 'repo' ? data.repo : data.uploaded
   const rules = source?.valid ? source.rules : []
   const where = currentStep(rules)
   const [step, setStep] = useState(where)
   // Cuando el proyecto avanza (se guardan reglas, se aprueba la última), la vista avanza con él; ir atrás sigue siendo libre
   const [seen, setSeen] = useState(where)
+  // Con reglas y requerimientos en el mismo documento, al salir del paso 0 se queda en aprobación (lo recién agregado se ve)
+  const allCount = (all.active === 'repo' ? all.repo : all.uploaded)?.rules.length ?? 0
   if (seen !== where) {
     setSeen(where)
-    setStep(where)
+    setStep(seen === 0 && where === 2 && clase && allCount > rules.length ? 1 : where)
   }
   const show = (n: number) => (step === n ? '' : 'hidden')
 
@@ -306,24 +313,34 @@ function RulesFlow({ repoId, data, inReport }: { repoId: string; data: ProjectRu
     <div className="space-y-4">
       <RulesStepper repoId={repoId} rules={rules} step={step} onStep={setStep} contradictions={data.contradictions?.length ?? 0} />
       <div className={cn('space-y-4', show(0))}>
-        {!rules.length && <ProposalCard repoId={repoId} data={data} />}
+        {!rules.length && clase !== 'requerimiento' && <ProposalCard repoId={repoId} data={all} />}
+        {!rules.length && clase && (all.repo?.rules.length || all.uploaded?.rules.length) ? (
+          <>
+            <Card className="p-5 text-sm text-slate-600 dark:text-slate-300">
+              {clase === 'requerimiento'
+                ? 'El documento no trajo requerimientos funcionales (solo reglas de negocio). Agrégalos a mano aquí abajo, con tus palabras en «Herramientas avanzadas», o importa un documento que los describa.'
+                : 'El documento no trajo reglas de negocio (solo requerimientos funcionales). Agrégalas a mano aquí abajo o con tus palabras en «Herramientas avanzadas».'}
+            </Card>
+            <RulesApprovalTable repoId={repoId} data={data} clase={clase} />
+          </>
+        ) : null}
         <Card className="p-5">
           <h2 className="font-semibold mb-3">De dónde vienen las reglas</h2>
-          <Origin data={data} />
-          {data.repo && !data.repo.valid && (
+          <Origin data={all} />
+          {all.repo && !all.repo.valid && (
             <p className="mt-3 text-sm text-rose-600 dark:text-rose-400 font-mono">
-              {data.repo.path}: {data.repo.error}
+              {all.repo.path}: {all.repo.error}
             </p>
           )}
         </Card>
-        <ContradictionsCard repoId={repoId} data={data} />
+        <ContradictionsCard repoId={repoId} data={all} />
         {/* key: al guardar o quitar, el editor se reinicia con lo del servidor */}
-        <Editor key={`${repoId}-${data.uploaded?.updated_at ?? 'none'}-${data.active}`} repoId={repoId} data={data} />
+        <Editor key={`${repoId}-${all.uploaded?.updated_at ?? 'none'}-${all.active}`} repoId={repoId} data={all} />
       </div>
       <div className={cn('space-y-4', show(1))}>
-        {rules.length > 0 && <ProposalCard repoId={repoId} data={data} />}
+        {rules.length > 0 && clase !== 'requerimiento' && <ProposalCard repoId={repoId} data={all} />}
         <QuestionsCard repoId={repoId} data={data} />
-        <RulesApprovalTable repoId={repoId} data={data} />
+        <RulesApprovalTable repoId={repoId} data={data} clase={clase} />
         <DocumentTextCard repoId={repoId} rules={rules} />
       </div>
       <div className={cn('space-y-4', show(2))}>
@@ -338,10 +355,10 @@ function RulesFlow({ repoId, data, inReport }: { repoId: string; data: ProjectRu
           Herramientas avanzadas: escribir una regla o un requerimiento, arnés, pruebas una por una y comparación con lo que sabes
         </summary>
         <div className="mt-4 space-y-4">
-          <WriteRuleCard repoId={repoId} canWrite={data.can_import} />
+          <WriteRuleCard repoId={repoId} canWrite={all.can_import} clase={clase} />
           <ConcordanceCard repoId={repoId} version={rules.map((r) => r.id).join(',')} />
           <HarnessCard repoId={repoId} />
-          <RuleTestsCard repoId={repoId} project={data.repo?.project ?? data.uploaded?.project ?? 'proyecto'} />
+          <RuleTestsCard repoId={repoId} project={all.repo?.project ?? all.uploaded?.project ?? 'proyecto'} />
         </div>
       </details>
     </div>
