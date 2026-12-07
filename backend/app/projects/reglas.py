@@ -82,13 +82,15 @@ class RulePreview(BaseModel):
     topic: str | None = None
     # Propuesta y nadie ha dicho todavía que aplica (tiene la duda «¿Tu sistema debe cumplir esta regla?»)
     unconfirmed: bool = False
+    # "requerimiento" (RF-###, requerimiento funcional) o "regla" (RN-###, regla de negocio): mismo flujo, se muestran aparte
+    clase: Literal["regla", "requerimiento"] = "regla"
 
 
 def preview(r: reglas.BusinessRule) -> RulePreview:
     return RulePreview(
         id=r.id, title=r.title, severity=r.severity, pattern=bool(r.forbidden or r.required), description=r.description,
         tipo=r.tipo, status=r.status, source=r.source or r.story, doubts=list(r.doubts), quote=r.quote, quote_ok=r.quote_ok, approved_by=r.approved_by,
-        origin=r.origin, topic=r.topic, unconfirmed=r.unconfirmed,
+        origin=r.origin, topic=r.topic, unconfirmed=r.unconfirmed, clase="requerimiento" if reglas.is_requirement(r.id) else "regla",
         scenarios=[ScenarioOut(given=s.given, when=s.when, then=s.then) for s in r.scenarios],
     )
 
@@ -572,6 +574,8 @@ async def propose_rules(
 
 class SentenceBody(BaseModel):
     text: str = Field(min_length=1, max_length=importar.MAX_SENTENCE)
+    # Qué se escribe: una regla de negocio (RN-###) o un requerimiento funcional (RF-###)
+    clase: Literal["regla", "requerimiento"] = "regla"
 
 
 class ControlItem(BaseModel):
@@ -682,7 +686,7 @@ async def write_rule(
             RulesStore(store.conn).save_upload(project_id, new, user_id)
 
     try:
-        content, new_id, _ = await asyncio.to_thread(importar.draft_from_sentence, llm, repo["name"], body.text, text)
+        content, new_id, _ = await asyncio.to_thread(importar.draft_from_sentence, llm, repo["name"], body.text, text, body.clase)
     except ValueError as exc:
         raise ApiError(422, "invalid_sentence", str(exc)) from exc
     except LlmError as exc:
@@ -693,7 +697,7 @@ async def write_rule(
     except reglas.RulesError as exc:
         raise ApiError(422, "invalid_rules", str(exc)) from exc
     save(content)
-    return _project_rules(store, settings, project_id).model_copy(update={"messages": [f"{new_id} agregada en borrador: revísala y apruébala", *([REPO_COPY_NOTE] if in_repo else [])]})
+    return _project_rules(store, settings, project_id).model_copy(update={"messages": [f"{new_id} agregad{'o' if body.clase == 'requerimiento' else 'a'} en borrador: revísal{'o' if body.clase == 'requerimiento' else 'a'} y apruébal{'o' if body.clase == 'requerimiento' else 'a'}", *([REPO_COPY_NOTE] if in_repo else [])]})
 
 
 @router.post("/api/projects/{project_id}/reglas/validar", response_model=Validation)
@@ -956,10 +960,209 @@ async def import_document(
     except LlmError as exc:
         code, message = LLM_ERRORS.get(exc.kind or "", ("llm_unavailable", f"La IA no pudo leer el documento: {exc}"))
         raise ApiError(503, code, message) from exc
+    if body.project_id:
+        _remember_document(store, body.project_id, source, data)
     if not result.count:
         detail = f" {result.doubts[0]}" if result.doubts else ""
-        raise ApiError(422, "no_rules_found", f"No se encontraron reglas de negocio en {source}.{detail}")
+        raise ApiError(422, "no_rules_found", f"No se encontraron reglas de negocio ni requerimientos funcionales en {source}.{detail}")
     return ImportedRules(
         content=result.content, count=result.count, doubts=result.doubts, contradictions=result.contradictions, source=source,
         validation=validate(result.content, None, project), model=result.model,
     )
+
+
+# ───────────────────────── Documento de requisitos: leerlo y editar lo que se sacó ─────────────────────────
+
+MAX_DOCUMENT_VIEW = 400_000
+
+
+document_text_of = importar.readable_text
+
+
+def _remember_document(store: Analyses, repo_id: str, name: str, data: bytes) -> None:
+    """Guarda el texto del documento para mostrarlo en Configuración → Reglas (nunca detiene la importación)."""
+    text = document_text_of(name, data)
+    if text:
+        RulesStore(store.conn).save_document(repo_id, name, text[:MAX_DOCUMENT_VIEW])
+
+
+class DocumentText(BaseModel):
+    """El texto del documento de requisitos del proyecto, para leerlo junto a las reglas y los requerimientos que salieron."""
+
+    name: str | None = None
+    text: str = ""
+    # "subido" = el que se importó en la app; "repositorio" = el documento que trae la copia del repo
+    origin: Literal["subido", "repositorio"] | None = None
+    # PDF escaneado o dañado: hay documento pero no se puede leer su texto
+    unreadable: bool = False
+    truncated: bool = False
+
+
+@router.get("/api/projects/{project_id}/reglas/texto", response_model=DocumentText)
+def rules_document_text(project_id: str, store: Analyses, user_id: UserId, settings: Config) -> DocumentText:
+    """El documento del que salieron las reglas: el último importado en la app o, si no hay, el primero del repo."""
+    require_repo(store, user_id, project_id)
+    row = RulesStore(store.conn).document(project_id)
+    if row:
+        return DocumentText(name=row["name"], text=row["text"], origin="subido", truncated=len(row["text"]) >= MAX_DOCUMENT_VIEW)
+    ws = Workspace(settings, project_id)
+    for path in _documents(ws):
+        full = ws.resolve(path)
+        if not full.is_file() or full.stat().st_size > importar.MAX_DOC_BYTES:
+            continue
+        text = document_text_of(path, full.read_bytes())
+        if text is None:
+            return DocumentText(name=path, origin="repositorio", unreadable=True)
+        return DocumentText(name=path, text=text[:MAX_DOCUMENT_VIEW], origin="repositorio", truncated=len(text) > MAX_DOCUMENT_VIEW)
+    return DocumentText()
+
+
+class ScenarioIn(BaseModel):
+    given: str = Field(min_length=1, max_length=reglas.MAX_TEXT)
+    when: str = Field(min_length=1, max_length=reglas.MAX_TEXT)
+    then: str = Field(min_length=1, max_length=reglas.MAX_TEXT)
+
+
+class RuleEdit(BaseModel):
+    """Lo que se puede corregir de una regla o requerimiento que salió del documento (null = no se cambia)."""
+
+    title: str | None = Field(default=None, max_length=reglas.MAX_TITLE)
+    description: str | None = Field(default=None, max_length=reglas.MAX_TEXT)
+    severity: Literal["alta", "media", "baja"] | None = None
+    tipo: Literal["datos", "flujo", "calculo", "permisos", "auditoria", "integracion", "proceso"] | None = None
+    source: str | None = Field(default=None, max_length=reglas.MAX_TITLE)
+    quote: str | None = Field(default=None, max_length=reglas.MAX_TEXT)
+    scenarios: list[ScenarioIn] | None = Field(default=None, max_length=reglas.MAX_SCENARIOS)
+
+
+class RuleNew(BaseModel):
+    """Una regla o un requerimiento escrito a mano (sin IA), en borrador."""
+
+    clase: Literal["regla", "requerimiento"] = "regla"
+    title: str = Field(min_length=1, max_length=reglas.MAX_TITLE)
+    description: str = Field(min_length=1, max_length=reglas.MAX_TEXT)
+    severity: Literal["alta", "media", "baja"] = "media"
+    tipo: Literal["datos", "flujo", "calculo", "permisos", "auditoria", "integracion", "proceso"] | None = None
+    source: str | None = Field(default=None, max_length=reglas.MAX_TITLE)
+    quote: str | None = Field(default=None, max_length=reglas.MAX_TEXT)
+    scenarios: list[ScenarioIn] = Field(default_factory=list, max_length=reglas.MAX_SCENARIOS)
+
+
+def _one_line(value: str | None, limit: int) -> str:
+    return importar._clean(value, limit)
+
+
+def _quote_check(store: Analyses, project_id: str, quote: str) -> bool | None:
+    """¿La cita está en el documento guardado? None si no hay documento con texto para comparar."""
+    row = RulesStore(store.conn).document(project_id)
+    return importar.quote_found(row["text"], quote) if row and row["text"] else None
+
+
+def _noun(rule_id: str) -> str:
+    return "El requerimiento" if reglas.is_requirement(rule_id) else "La regla"
+
+
+@router.put("/api/projects/{project_id}/reglas/regla/{rule_id}", response_model=ProjectRules)
+def edit_rule(project_id: str, rule_id: str, body: RuleEdit, store: Analyses, user_id: UserId, settings: Config) -> ProjectRules:
+    """
+    Corrige lo que se sacó del documento: título, descripción, gravedad, tipo, fuente, cita y ejemplos. Si cambia la cita,
+    se vuelve a buscar en el documento. Una regla aprobada que cambia de texto o de ejemplos vuelve a borrador.
+    """
+    require_repo(store, user_id, project_id)
+    text, rs, save, in_repo = _editable(store, settings, project_id, user_id)
+    rule = next((r for r in rs.rules if r.id == rule_id.upper()), None)
+    if rule is None:
+        raise ApiError(404, "unknown_rule", f"{rule_id} no está en las reglas del proyecto")
+    updates: dict[str, str | list[str] | bool | None] = {}
+    if body.title is not None:
+        if not _one_line(body.title, reglas.MAX_TITLE):
+            raise ApiError(422, "invalid_rule", "El título no puede quedar vacío")
+        updates["titulo"] = _one_line(body.title, reglas.MAX_TITLE)
+    if body.description is not None:
+        if not _one_line(body.description, reglas.MAX_TEXT):
+            raise ApiError(422, "invalid_rule", "La descripción no puede quedar vacía")
+        updates["descripcion"] = _one_line(body.description, reglas.MAX_TEXT)
+    if body.severity is not None:
+        updates["severidad"] = body.severity
+    if body.tipo is not None:
+        updates["tipo"] = body.tipo
+    if body.source is not None:
+        updates["fuente"] = _one_line(body.source, reglas.MAX_TITLE) or None
+    if body.quote is not None:
+        quote = _one_line(body.quote, reglas.MAX_TEXT)
+        updates["cita"] = quote or None
+        found = _quote_check(store, project_id, quote) if quote else None
+        updates["cita_verificada"] = found
+    changes_meaning = any(k in updates for k in ("titulo", "descripcion")) or body.scenarios is not None
+    messages: list[str] = []
+    if changes_meaning and rule.status == "aprobada":
+        updates["estado"] = "borrador"
+        updates["aprobada_por"] = None
+        messages.append(f"{rule.id} cambió: volvió a borrador. Apruébal{'o' if reglas.is_requirement(rule.id) else 'a'} de nuevo y usa «Preparar todo» para rehacer su prueba")
+    try:
+        if updates:
+            text = reglas.set_fields(text, rule.id, updates)
+        if body.scenarios is not None:
+            text = reglas.set_scenarios(text, rule.id, [
+                (_one_line(s.given, reglas.MAX_TEXT), _one_line(s.when, reglas.MAX_TEXT), _one_line(s.then, reglas.MAX_TEXT)) for s in body.scenarios
+            ])
+    except reglas.RulesError as exc:
+        raise ApiError(422, "invalid_rules", str(exc)) from exc
+    save(text)
+    if body.quote is not None and updates.get("cita_verificada") is False:
+        messages.append(f"{rule.id}: la cita nueva no aparece tal cual en el documento; revísala")
+    return _project_rules(store, settings, project_id).model_copy(update={"messages": [f"{rule.id} guardad{'o' if reglas.is_requirement(rule.id) else 'a'}", *messages, *([REPO_COPY_NOTE] if in_repo else [])]})
+
+
+@router.delete("/api/projects/{project_id}/reglas/regla/{rule_id}", response_model=ProjectRules)
+def delete_rule(project_id: str, rule_id: str, store: Analyses, user_id: UserId, settings: Config) -> ProjectRules:
+    """Quita una regla o un requerimiento que no debió salir del documento."""
+    require_repo(store, user_id, project_id)
+    text, rs, save, in_repo = _editable(store, settings, project_id, user_id)
+    rid = rule_id.upper()
+    if rid not in {r.id for r in rs.rules}:
+        raise ApiError(404, "unknown_rule", f"{rule_id} no está en las reglas del proyecto")
+    if len(rs.rules) == 1:
+        raise ApiError(409, "last_rule", "Es lo único que queda: para quitarlo todo usa «Quitar reglas»")
+    try:
+        text = reglas.remove_rule(text, rid)
+    except reglas.RulesError as exc:
+        raise ApiError(422, "invalid_rules", str(exc)) from exc
+    save(text)
+    noun = "quitado" if reglas.is_requirement(rid) else "quitada"
+    return _project_rules(store, settings, project_id).model_copy(update={"messages": [f"{rid} {noun}", *([REPO_COPY_NOTE] if in_repo else [])]})
+
+
+@router.post("/api/projects/{project_id}/reglas/manual", response_model=ProjectRules)
+def add_rule(project_id: str, body: RuleNew, store: Analyses, user_id: UserId, settings: Config) -> ProjectRules:
+    """Agrega a mano (sin IA) una regla de negocio o un requerimiento funcional, en borrador."""
+    repo = require_repo(store, user_id, project_id)
+    current = _project_rules(store, settings, project_id)
+    if current.active == "repo" or current.uploaded:
+        text, _, save, in_repo = _editable(store, settings, project_id, user_id)
+    else:
+        text, in_repo = None, False
+
+        def save(new: str) -> None:
+            RulesStore(store.conn).save_upload(project_id, new, user_id)
+
+    quote = _one_line(body.quote, reglas.MAX_TEXT)
+    rule = {
+        "clase": body.clase, "titulo": body.title, "descripcion": body.description, "severidad": body.severity, "tipo": body.tipo,
+        "fuente": body.source or "Escrita por el equipo", "cita": quote, "cita_ok": _quote_check(store, project_id, quote) if quote else None,
+        "dudas": [], "escenarios": [{"dado": s.given, "cuando": s.when, "entonces": s.then} for s in body.scenarios],
+    }
+    if not _one_line(body.title, reglas.MAX_TITLE) or not _one_line(body.description, reglas.MAX_TEXT):
+        raise ApiError(422, "invalid_rule", "Escribe el título y la descripción")
+    new_id = importar.next_rule_id(text, importar.PREFIX[body.clase])
+    full = importar.build_toml(repo["name"], "equipo", [rule])
+    cut = full.index("\n[[regla]]\n") + 1
+    head, block = full[:cut], full[cut:].replace(f'id          = "{importar.ids_for([rule])[0]}"', f'id          = "{new_id}"', 1)
+    content = f"{head.rstrip()}\n\n{block}" if not text or not text.strip() else f"{text.rstrip()}\n\n{block}"
+    try:
+        reglas.parse(content)
+    except reglas.RulesError as exc:
+        raise ApiError(422, "invalid_rules", str(exc)) from exc
+    save(content)
+    word = "agregado" if body.clase == "requerimiento" else "agregada"
+    return _project_rules(store, settings, project_id).model_copy(update={"messages": [f"{new_id} {word} en borrador", *([REPO_COPY_NOTE] if in_repo else [])]})

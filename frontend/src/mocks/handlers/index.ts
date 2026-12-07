@@ -7,7 +7,7 @@ import type { DiffRequest } from '@/features/compare/types'
 import type { SaveFileRequest } from '@/features/editor/types'
 import type { FixRequest } from '@/features/findings/types'
 import type { ProjectConfig } from '@/features/settings/types'
-import type { ImportRulesRequest } from '@/features/rules/types'
+import type { ImportRulesRequest, RuleClass, RuleEdit, RuleNew } from '@/features/rules/types'
 import type { ShareRequest } from '@/features/share/types'
 import { EP } from '@/shared/api/endpoints'
 import * as changes from '../changes'
@@ -223,10 +223,23 @@ export const handlers = [
     return typeof done === 'string' ? fail(404, 'unknown_rule', done) : json(done)
   })),
   http.post(EP.rules.write(':projectId'), route(async ({ request, params }) => {
-    const { text } = (await request.json()) as { text: string }
-    const done = rules.writeRule(params.projectId as string, text)
+    const { text, clase } = (await request.json()) as { text: string; clase?: RuleClass }
+    const done = rules.writeRule(params.projectId as string, text, clase)
     return typeof done === 'string' ? fail(422, 'invalid_sentence', done) : json(done)
   })),
+  http.put(EP.rules.rule(':projectId', ':ruleId'), route(async ({ request, params }) => {
+    const done = rules.editRule(params.projectId as string, params.ruleId as string, (await request.json()) as RuleEdit)
+    return typeof done === 'string' ? fail(422, 'invalid_rule', done) : json(done)
+  })),
+  http.delete(EP.rules.rule(':projectId', ':ruleId'), route(({ params }) => {
+    const done = rules.removeRule(params.projectId as string, params.ruleId as string)
+    return typeof done === 'string' ? fail(409, 'invalid_rule', done) : json(done)
+  })),
+  http.post(EP.rules.manual(':projectId'), route(async ({ request, params }) => {
+    const done = rules.addRule(params.projectId as string, (await request.json()) as RuleNew)
+    return typeof done === 'string' ? fail(422, 'invalid_rule', done) : json(done)
+  })),
+  http.get(EP.rules.documentText(':projectId'), route(({ params }) => json(rules.documentText(params.projectId as string)))),
   http.post(EP.rules.testFixCode(':projectId', ':ruleId'), route(() => fail(409, 'fix_unavailable', 'La corrección del código con IA no está disponible en la demo'))),
   // Reglas propuestas para repos sin requisitos: la demo no propone con IA. Sin estos, la petición se iba al backend
   // real (proxy de Vite) y, si estaba levantado, respondía 401 con el token simulado y cerraba la sesión.

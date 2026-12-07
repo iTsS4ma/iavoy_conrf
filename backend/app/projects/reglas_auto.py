@@ -15,6 +15,7 @@ equipo ya guardó y nunca detiene el análisis: si algo falla, lo dice en una l�
 
 import logging
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from app.analyses import mapa, reglas
 from app.analyses.reglas_store import RulesStore
@@ -124,7 +125,8 @@ def run(settings: Settings, repo_id: str, project: str, user_id: str | None, doc
         if full.stat().st_size > importar.MAX_DOC_BYTES:
             return AutoImport(document, f"  reglas: {document} pesa más de {importar.MAX_DOC_BYTES // (1024 * 1024)} MB; súbelo en Configuración → Reglas")
         llm = LLM(settings)
-        result = importar.extract(llm, project, document, full.read_bytes())
+        data = full.read_bytes()
+        result = importar.extract(llm, project, document, data)
     except importar.DocumentError as exc:
         return AutoImport(document, f"  reglas: no se pudo leer {document} ({exc})")
     except LlmError as exc:
@@ -156,6 +158,10 @@ def run(settings: Settings, repo_id: str, project: str, user_id: str | None, doc
             except reglas.RulesError:
                 pass
         store.save_upload(repo_id, content, user_id)
+        # El texto del documento se guarda para leerlo junto a las reglas en Configuración → Reglas
+        text = importar.readable_text(document, data)
+        if text:
+            store.save_document(repo_id, PurePosixPath(document).name, text[:400_000])
     n = f"{result.count} regla{'s' if result.count != 1 else ''}"
     if importar.is_proposed(document):
         line = f"  reglas: tomé {n} propuesta{'s' if result.count != 1 else ''} de {document}; confírmalas en Configuración → Reglas"

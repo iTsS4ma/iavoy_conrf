@@ -99,6 +99,36 @@ export interface RulePreview {
   topic?: string | null
   /** Propuesta y nadie ha dicho todavía que aplica */
   unconfirmed?: boolean
+  /** 'requerimiento' = RF-### (requerimiento funcional); 'regla' = RN-### (regla de negocio). Mismo flujo */
+  clase?: RuleClass
+}
+
+export type RuleClass = 'regla' | 'requerimiento'
+
+/** Lo que se puede corregir de una regla o requerimiento (lo que no venga no cambia) */
+export interface RuleEdit {
+  title?: string
+  description?: string
+  severity?: Severity
+  tipo?: RuleKind
+  source?: string
+  quote?: string
+  scenarios?: RuleScenario[]
+}
+
+export interface RuleNew extends RuleEdit {
+  clase: RuleClass
+  title: string
+  description: string
+}
+
+/** El documento de requisitos del proyecto, para leerlo junto a lo que salió de él */
+export interface DocumentText {
+  name: string | null
+  text: string
+  origin: 'subido' | 'repositorio' | null
+  unreadable: boolean
+  truncated: boolean
 }
 
 /** De qué trata el sistema según la persona (o lo que supuso el programa si `confirmed` es false) */

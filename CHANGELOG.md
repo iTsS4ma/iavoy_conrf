@@ -5,6 +5,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 ## [Sin publicar] — Reglas de negocio verificables (docs/PROPUESTA_REGLAS_VERIFICABLES.md)
 
 ### Agregado
+- Requerimientos funcionales con el mismo flujo que las reglas de negocio (docs/REQUERIMIENTOS_FUNCIONALES.md): en
+  `reglas_negocio.toml` conviven `RN-###` (regla de negocio) y `RF-###` (requerimiento funcional). El importador saca las dos
+  clases del documento (numeradas por separado), y aprobación, dudas, pruebas generadas (`test_rf###_…` o
+  `@pytest.mark.regla("RF-001")`), prueba de fuerza y reporte las tratan igual. La tabla filtra por clase y marca RN/RF;
+  «Escribe con tus palabras» deja elegir regla o requerimiento.
+- Editar lo que salió del documento: corregir título, descripción, gravedad, tipo, fuente, cita y ejemplos
+  (`PUT /api/projects/{id}/reglas/regla/{rule_id}`; si cambia la cita se vuelve a buscar en el documento y si una aprobada
+  cambia de sentido vuelve a borrador), quitar una (`DELETE …/reglas/regla/{rule_id}`) y agregar a mano sin IA
+  (`POST …/reglas/manual`).
+- El documento de requisitos (PDF con texto o Word) se lee en la app: al importarlo se guarda su texto (tabla
+  `rules_document`) y la tarjeta «Documento de requisitos» lo muestra con las citas marcadas y un buscador
+  (`GET …/reglas/texto`; si no se importó en la app, usa el documento del repo).
 - Lo guardado en la app ya no se pierde al volver a analizar (`app/editor/cambios.py`): cada archivo guardado en el editor
   (también con «Corregir con IA») se recuerda con su versión original (tabla `app_changes`) y, después de clonar, el análisis
   lo vuelve a aplicar si el archivo sigue igual en GitHub; si ya se subió se olvida, si cambió en GitHub no se pisa

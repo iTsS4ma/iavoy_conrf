@@ -50,11 +50,12 @@ MAX_WARNINGS = 20
 # Archivos de prueba más grandes que esto no se leen buscando marcadores
 MAX_TEST_FILE = 1024 * 1024
 
-ID_RE = re.compile(r"^RN-\d{3}$")
+# RN-### = regla de negocio; RF-### = requerimiento funcional (mismo flujo: se aprueba, se prueba y se reporta)
+ID_RE = re.compile(r"^R[NF]-\d{3}$")
 # Marca del importador: dos reglas que el documento contradice (no se puede usar el archivo con las dos)
-MARKED_CONTRADICTION = re.compile(r"^\s*#\s*CONTRADICCI[OÓ]N\s+(RN-\d{3})\s+(?:y\s+)?(RN-\d{3})\s*:?\s*(.*)$", re.IGNORECASE)
+MARKED_CONTRADICTION = re.compile(r"^\s*#\s*CONTRADICCI[OÓ]N\s+(R[NF]-\d{3})\s+(?:y\s+)?(R[NF]-\d{3})\s*:?\s*(.*)$", re.IGNORECASE)
 # Nombre alternativo al marcador: test_rn002_… (mismo criterio que el plugin ia_voy_reglas)
-TEST_NAME_RE = re.compile(r"^test_rn(\d{3})(?:_|$)", re.IGNORECASE)
+TEST_NAME_RE = re.compile(r"^test_(r[nf])(\d{3})(?:_|$)", re.IGNORECASE)
 SEVERITIES = ("alta", "media", "baja")
 REQUIRED = ("id", "titulo", "descripcion", "severidad")
 OPTIONAL_TEXT = ("historia", "responsable", "criterio")
@@ -634,7 +635,7 @@ def _rule(raw: object, where: str) -> BusinessRule:
         raise RulesError(f"{where}: campo desconocido `{unknown[0]}` (campos válidos: {', '.join(sorted(RULE_FIELDS))})")
     rule_id = _text(raw, "id", where, 16, required=True)
     if not ID_RE.match(rule_id):
-        raise RulesError(f"{where}: `{rule_id}` no cumple el formato `RN-###` (p. ej. RN-001)")
+        raise RulesError(f"{where}: `{rule_id}` no cumple el formato `RN-###` ni `RF-###` (p. ej. RN-001 o RF-001)")
     where = f"{where} · {rule_id}"
     severity = _text(raw, "severidad", where, 10, required=True)
     if severity not in SEVERITIES:
@@ -779,6 +780,39 @@ def remove_rule(text: str, rule_id: str) -> str:
     return result
 
 
+def set_scenarios(text: str, rule_id: str, scenarios: list[tuple[str, str, str]]) -> str:
+    """
+    El texto con los ejemplos (`[[regla.escenario]]`) de una regla reemplazados por `scenarios` (dado, cuando, entonces),
+    sin tocar lo demás. Lista vacía = la regla se queda sin ejemplos. RulesError si la regla no está o el resultado no vale.
+    """
+    lines = text.splitlines()
+    block = next(((start, end) for start, end, rid in _rule_blocks(lines) if rid == rule_id.upper()), None)
+    if block is None:
+        raise RulesError(f"{rule_id} no está en las reglas")
+    start, end = block
+    head = next(n for n in range(start, end) if re.match(r"\s*\[\[\s*regla\s*\]\]", lines[n]))
+    own: list[str] = []
+    n = head
+    while n < end:
+        if re.match(r"\s*\[\[\s*regla\.escenario\s*\]\]", lines[n]):
+            # Se salta la tabla del escenario hasta la siguiente tabla (o el fin de la regla)
+            n += 1
+            while n < end and not _TABLE_LINE.match(lines[n]):
+                n += 1
+            continue
+        own.append(lines[n])
+        n += 1
+    while own and not own[-1].strip():
+        own.pop()
+    for given, when, then in scenarios[:MAX_SCENARIOS]:
+        own += ["", "  [[regla.escenario]]", f"  dado     = {_toml_str(given)}", f"  cuando   = {_toml_str(when)}", f"  entonces = {_toml_str(then)}"]
+    tail = lines[end:]
+    result = "\n".join([*lines[:head], *own, *([""] if tail else []), *tail])
+    result = re.sub(r"\n{3,}", "\n\n", result).rstrip("\n") + "\n"
+    parse(result)
+    return result
+
+
 # ───────────────────────── Editar campos v2 en el texto ─────────────────────────
 
 # Una clave de la tabla de la regla: `estado = "x"`, `dudas = [...]` (también en varias líneas)
@@ -786,7 +820,9 @@ _KEY_LINE = re.compile(r"^(\s*)([A-Za-z_]+)\s*=")
 _TABLE_LINE = re.compile(r"^\s*\[")
 
 
-def _toml_value(value: str | list[str]) -> str:
+def _toml_value(value: str | list[str] | bool) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
     if isinstance(value, list):
         return "[" + ", ".join(_toml_str(v) for v in value) + "]"
     return _toml_str(value)
@@ -969,7 +1005,7 @@ def _test_rules(fn: ast.FunctionDef | ast.AsyncFunctionDef, inherited: list[str]
     ids = inherited + _marks(fn.decorator_list)
     match = TEST_NAME_RE.match(fn.name)
     if match:
-        ids.append(f"RN-{match.group(1)}")
+        ids.append(test_id(match))
     return tuple(sorted({i for i in ids if i}))
 
 
@@ -1050,6 +1086,16 @@ def _outcome(test: dict) -> str:
     return outcome
 
 
+def test_id(match: re.Match) -> str:
+    """«RN-002» o «RF-002» a partir de un nombre test_rn002_… / test_rf002_… (TEST_NAME_RE)."""
+    return f"{match.group(1).upper()}-{match.group(2)}"
+
+
+def is_requirement(rule_id: str) -> bool:
+    """RF-### = requerimiento funcional; RN-### = regla de negocio."""
+    return rule_id.upper().startswith("RF-")
+
+
 def hint_for(rule_id: str) -> str:
     return f'@pytest.mark.regla("{rule_id}") (o llamada test_{rule_id.replace("-", "").lower()}_…)'
 
@@ -1116,7 +1162,7 @@ def _warnings(source: str, rule_ids: set[str], tests: list[LinkedTest], drafts: 
     for t in tests:
         for rid in t.rules:
             if not ID_RE.match(rid):
-                out.append(f"{t.name} usa «{rid}», que no cumple el formato RN-###")
+                out.append(f"{t.name} usa «{rid}», que no cumple el formato RN-### ni RF-###")
             elif rid not in rule_ids and rid not in drafts:
                 out.append(f"{t.name} usa {rid}, que no está en {source}")
     return list(dict.fromkeys(out))[:MAX_WARNINGS]

@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from '@/shared/hooks/useToast'
-import { Button, Card, Chip, Icon, SeverityBadge, Spinner } from '@/shared/ui'
+import { Button, Card, Chip, Icon, Modal, SegmentedControl, SeverityBadge, Spinner } from '@/shared/ui'
 import { cn } from '@/shared/utils/cn'
 import { projectRulesQuery, RULES_FILENAME, rulesApi } from '../api/rules.api'
-import type { DoubtAnswer, ProjectRules, RuleApproval, RulePreview } from '../types'
+import type { DoubtAnswer, ProjectRules, RuleApproval, RuleClass, RuleEdit, RuleNew, RulePreview } from '../types'
+import { RuleEditor } from './RuleEditor'
 import { saveText } from '../utils/rules'
 import { isConfirmation } from '../utils/steps'
 
@@ -26,13 +27,21 @@ const FILTERS = [
 ] as const
 type Filter = (typeof FILTERS)[number]['id']
 
+const CLASSES = [
+  { value: 'todas', label: 'Todo' },
+  { value: 'regla', label: 'Reglas de negocio' },
+  { value: 'requerimiento', label: 'Requerimientos funcionales' },
+] as const
+type ClassFilter = (typeof CLASSES)[number]['value']
+const classOf = (r: RulePreview): RuleClass => r.clase ?? (r.id.startsWith('RF-') ? 'requerimiento' : 'regla')
+
 /** Mismo texto sin importar mayúsculas, espacios ni el punto final (la IA a veces repite el título como descripción). */
 const norm = (t: string) => t.trim().replace(/[.\s]+$/, '').replace(/\s+/g, ' ').toLowerCase()
 const sameText = (a: string, b: string) => norm(a) === norm(b)
 
 const approval = (r: RulePreview): RuleApproval => r.status ?? 'aprobada'
 
-function Row({ rule, open, selected, editable, busy, onToggle, onSelect, onResolve, onAnswer, onRevert }: {
+function Row({ rule, open, selected, editable, busy, onToggle, onSelect, onResolve, onAnswer, onRevert, onEdit, onRemove }: {
   rule: RulePreview
   open: boolean
   selected: boolean
@@ -43,6 +52,8 @@ function Row({ rule, open, selected, editable, busy, onToggle, onSelect, onResol
   onResolve: (doubt: string) => void
   onAnswer: (doubt: string, answer: DoubtAnswer) => void
   onRevert: () => void
+  onEdit: () => void
+  onRemove: () => void
 }) {
   // La de confirmación de las reglas propuestas se contesta en su propia tarjeta
   const doubts = (rule.doubts ?? []).filter((d) => !isConfirmation(d))
@@ -60,6 +71,7 @@ function Row({ rule, open, selected, editable, busy, onToggle, onSelect, onResol
           {rule.source && <span className="hidden md:inline shrink-0 max-w-[14rem] truncate text-xs text-slate-400" title={rule.source}>{rule.source}</span>}
         </button>
         <span className="hidden sm:flex items-center gap-1.5 shrink-0">
+          <Chip tone={classOf(rule) === 'requerimiento' ? 'brand' : 'neutral'} title={classOf(rule) === 'requerimiento' ? 'Requerimiento funcional' : 'Regla de negocio'}>{classOf(rule) === 'requerimiento' ? 'RF' : 'RN'}</Chip>
           <SeverityBadge sev={rule.severity} />
           {rule.tipo && <Chip>{KIND_LABEL[rule.tipo] ?? rule.tipo}</Chip>}
           {doubts.length > 0 && <Chip tone="danger">{doubts.length} duda{doubts.length === 1 ? '' : 's'}</Chip>}
@@ -69,6 +81,18 @@ function Row({ rule, open, selected, editable, busy, onToggle, onSelect, onResol
       {open && (
         <div className="mt-2 ml-6 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
           {rule.description && !sameText(rule.description, rule.title) && <p>{rule.description}</p>}
+          {editable && (
+            <div className="flex flex-wrap gap-1">
+              <Button variant="secondary" disabled={busy} onClick={onEdit} aria-label={`Editar ${rule.id}`}>
+                <Icon name="pencil" className="w-4 h-4" />
+                Editar
+              </Button>
+              <Button variant="ghost" disabled={busy} onClick={onRemove} aria-label={`Quitar ${rule.id}`} title="No debió salir del documento">
+                <Icon name="trash" className="w-4 h-4" />
+                Quitar
+              </Button>
+            </div>
+          )}
           {rule.source && <p className="text-xs text-slate-400">Fuente: {rule.source}</p>}
           {rule.approved_by === 'programa' && approval(rule) === 'aprobada' && (
             <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -140,6 +164,10 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [openIds, setOpenIds] = useState<Set<string>>(new Set())
   const [messages, setMessages] = useState<string[]>([])
+  const [kind, setKind] = useState<ClassFilter>('todas')
+  // La que se está editando, 'nueva' = agregar a mano
+  const [editing, setEditing] = useState<RulePreview | 'nueva' | null>(null)
+  const [removing, setRemoving] = useState<RulePreview | null>(null)
 
   const done = (saved: ProjectRules) => {
     queryClient.setQueryData(projectRulesQuery(repoId).queryKey, saved)
@@ -166,9 +194,32 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
     onError: (e) => toast(e.message, { tone: 'err' }),
   })
 
+  const edit = useMutation({
+    mutationFn: ({ id, body }: { id: string | null; body: RuleEdit | RuleNew }) =>
+      id ? rulesApi.editRule(repoId, id, body) : rulesApi.addRule(repoId, body as RuleNew),
+    onSuccess: (saved) => {
+      done(saved)
+      setEditing(null)
+      toast(saved.messages?.[0] ?? 'Guardado')
+    },
+    onError: (e) => toast(e.message, { tone: 'err' }),
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => rulesApi.removeRule(repoId, id),
+    onSuccess: (saved) => {
+      done(saved)
+      setRemoving(null)
+      toast(saved.messages?.[0] ?? 'Quitada')
+    },
+    onError: (e) => toast(e.message, { tone: 'err' }),
+  })
+
   if (rules.length === 0) return null
   const needsDecision = (r: RulePreview) => approval(r) === 'borrador' && (r.doubts ?? []).length > 0
-  const shown = rules.filter((r) => filter === 'todas' || (filter === 'decision' ? needsDecision(r) : approval(r) === filter))
+  const shown = rules
+    .filter((r) => kind === 'todas' || classOf(r) === kind)
+    .filter((r) => filter === 'todas' || (filter === 'decision' ? needsDecision(r) : approval(r) === filter))
+  const requirements = rules.filter((r) => classOf(r) === 'requerimiento').length
   const drafts = rules.filter((r) => approval(r) === 'borrador')
   const ready = drafts.filter((r) => (r.doubts ?? []).length === 0)
   const toggle = (set: Set<string>, id: string) => {
@@ -177,12 +228,12 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
     return next
   }
   const chosen = [...selected].filter((id) => rules.some((r) => r.id === id))
-  const busy = states.isPending || doubts.isPending || answer.isPending
+  const busy = states.isPending || doubts.isPending || answer.isPending || edit.isPending || remove.isPending
 
   return (
     <Card className="p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-        <h2 className="font-semibold">Aprobación de las reglas</h2>
+        <h2 className="font-semibold">Aprobación de reglas y requerimientos</h2>
         <div role="group" aria-label="Filtrar reglas" className="flex gap-1">
           {FILTERS.map((f) => (
             <Button key={f.id} variant={filter === f.id ? 'secondary' : 'ghost'} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
@@ -190,6 +241,12 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
             </Button>
           ))}
         </div>
+      </div>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <SegmentedControl options={[...CLASSES]} value={kind} onChange={setKind} />
+        <span className="text-xs text-slate-500">
+          {rules.length - requirements} regla{rules.length - requirements === 1 ? '' : 's'} de negocio · {requirements} requerimiento{requirements === 1 ? '' : 's'} funcional{requirements === 1 ? '' : 'es'}
+        </span>
       </div>
       <p className="mb-3 text-sm text-slate-500">
         {drafts.length === 0
@@ -222,6 +279,8 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
               onResolve={(d) => doubts.mutate({ id: r.id, list: (r.doubts ?? []).filter((x) => x !== d) })}
               onAnswer={(d, value) => answer.mutate({ id: r.id, doubt: d, value })}
               onRevert={() => states.mutate({ ids: [r.id], status: 'borrador' })}
+              onEdit={() => setEditing(r)}
+              onRemove={() => setRemoving(r)}
             />
           ))}
         </ul>
@@ -238,6 +297,10 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
           <Button variant="ghost" onClick={() => states.mutate({ ids: chosen, status: 'borrador' })} disabled={chosen.length === 0 || busy}>
             Volver a borrador
           </Button>
+          <Button variant="secondary" onClick={() => setEditing('nueva')} disabled={busy}>
+            <Icon name="plus" className="w-4 h-4" />
+            Agregar a mano
+          </Button>
           <Button variant="secondary" onClick={() => void rulesApi.viewDocument(repoId).catch((e: Error) => toast(e.message, { tone: 'err' }))} title="Las reglas sin TOML: resumen, ejemplos, dudas y fuente. Se puede imprimir o guardar como PDF">
             <Icon name="doc" className="w-4 h-4" />
             Documento para presentar
@@ -253,6 +316,27 @@ export function RulesApprovalTable({ repoId, data }: { repoId: string; data: Pro
             </Button>
           )}
         </div>
+      )}
+      {editing && (
+        <RuleEditor
+          rule={editing === 'nueva' ? undefined : editing}
+          busy={edit.isPending}
+          onCancel={() => setEditing(null)}
+          onSave={(body) => edit.mutate({ id: editing === 'nueva' ? null : editing.id, body })}
+        />
+      )}
+      {removing && (
+        <Modal onClose={() => setRemoving(null)} className="p-5 sm:p-6">
+          <h2 className="font-semibold">¿Quitar {removing.id}?</h2>
+          <p className="mt-1 text-sm text-slate-500">«{removing.title}» se quita de la lista. Si tenía una prueba generada, quítala también en Pruebas.</p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setRemoving(null)}>Cancelar</Button>
+            <Button disabled={remove.isPending} className="bg-rose-600 hover:bg-rose-700" onClick={() => remove.mutate(removing.id)}>
+              {remove.isPending ? <Spinner className="w-4 h-4" /> : <Icon name="trash" className="w-4 h-4" />}
+              Quitar
+            </Button>
+          </div>
+        </Modal>
       )}
     </Card>
   )

@@ -193,6 +193,15 @@ CREATE TABLE IF NOT EXISTS business_rule_results (
     PRIMARY KEY (report_id, rule_id)
 );
 
+-- Texto del documento de requisitos (PDF o Word) del que salieron las reglas y los requerimientos: se muestra en
+-- Configuración → Reglas para leerlo junto a lo que se sacó y editarlo (app.projects.reglas_texto)
+CREATE TABLE IF NOT EXISTS rules_document (
+    repo_id     TEXT PRIMARY KEY REFERENCES repos (id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    text        TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+
 -- Reglas cargadas en la app (Configuración o Nuevo análisis; de apoyo, ADR-003): se usan si el repo no tiene su
 -- reglas_negocio.toml o el suyo no es válido. Una por repo.
 CREATE TABLE IF NOT EXISTS business_rules_upload (

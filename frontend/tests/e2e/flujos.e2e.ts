@@ -283,7 +283,7 @@ test('reglas de negocio desde el documento de requisitos del repo', async ({ pag
   await expect(page.getByText('Reglas guardadas: se usarán en el siguiente análisis')).toBeVisible()
 
   // Tabla de aprobación: lo importado entra en borrador y una regla con dudas no se aprueba
-  const table = page.getByRole('heading', { name: 'Aprobación de las reglas' }).locator('xpath=../..')
+  const table = page.getByRole('heading', { name: 'Aprobación de reglas y requerimientos' }).locator('xpath=../..')
   await expect(table.getByText(/3 de 3 reglas son borrador/)).toBeVisible()
   // Cada regla dice de qué capítulo y página del documento salió
   await expect(table.getByText('Cap. 2 «Tickets» · pág. 3').first()).toBeVisible()
@@ -553,7 +553,7 @@ async function importedRules(page: Page) {
   await expect(page.getByLabel('Texto de las reglas')).toBeHidden()
   await page.getByRole('button', { name: 'Guardar reglas' }).click()
   await expect(page.getByText('Reglas guardadas: se usarán en el siguiente análisis')).toBeVisible()
-  return page.getByRole('heading', { name: 'Aprobación de las reglas' }).locator('xpath=../..')
+  return page.getByRole('heading', { name: 'Aprobación de reglas y requerimientos' }).locator('xpath=../..')
 }
 
 test('reglas de negocio: dudas con sí o no, una regla con tus palabras y casos de control', async ({ page }) => {
@@ -624,7 +624,7 @@ test('reglas de negocio: el asistente marca el paso en curso y dice qué hacer a
   await page.goto('/repos/r2/settings?tab=reglas')
   await expect(page.getByRole('button', { name: /^Paso 1:/ })).toHaveAttribute('aria-current', 'step')
   await expect(page.getByRole('status').filter({ hasText: 'Siguiente:' })).toContainText('Empieza importando el documento')
-  await expect(page.getByRole('heading', { name: 'Aprobación de las reglas' })).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Aprobación de reglas y requerimientos' })).toBeHidden()
 
   // Importadas y guardadas (en borrador): pasa solo al paso 2 y pide revisar
   await importedRules(page)
@@ -635,7 +635,7 @@ test('reglas de negocio: el asistente marca el paso en curso y dice qué hacer a
   await goStep(page, 4)
   await expect(page.getByRole('link', { name: 'Ver el último reporte de reglas' })).toBeVisible()
   await goStep(page, 2)
-  await expect(page.getByRole('heading', { name: 'Aprobación de las reglas' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Aprobación de reglas y requerimientos' })).toBeVisible()
 })
 
 test('reglas de negocio: «Preguntas para ti» junta las dudas de todas las reglas y las contesta una por una', async ({ page }) => {
@@ -674,4 +674,44 @@ test('aviso de privacidad: sin aceptarlo no se puede iniciar sesión', async ({ 
   await github.click()
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect(page.getByRole('heading', { name: 'Resumen del equipo' })).toBeVisible()
+})
+
+test('requerimientos funcionales: se agregan, se editan, se quitan y el documento se lee en la app', async ({ page }) => {
+  const table = await importedRules(page)
+  // Agregar a mano un requerimiento funcional (RF-001), sin IA
+  await table.getByRole('button', { name: 'Agregar a mano' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Requerimiento funcional' }).click()
+  await dialog.getByLabel('Título').fill('Buscar tickets por folio')
+  await dialog.getByLabel('Descripción').fill('El agente busca un ticket escribiendo su folio.')
+  await dialog.getByRole('button', { name: 'Agregar ejemplo' }).click()
+  await dialog.getByLabel('Ejemplo 1: dado').fill('el ticket T-10 existe')
+  await dialog.getByLabel('Ejemplo 1: cuando').fill('se busca «T-10»')
+  await dialog.getByLabel('Ejemplo 1: entonces').fill('sale el ticket T-10')
+  await dialog.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('RF-001 agregado en borrador').first()).toBeVisible()
+
+  // Filtro por clase: solo el requerimiento
+  await table.getByRole('button', { name: 'Requerimientos funcionales' }).click()
+  await expect(table.getByText('Buscar tickets por folio')).toBeVisible()
+  await expect(table.getByRole('button', { name: /Ver RN-001/ })).toBeHidden()
+
+  // Editar lo que salió del documento
+  await table.getByRole('button', { name: 'Todo' }).click()
+  await table.getByRole('button', { name: 'Ver RN-001' }).click()
+  await table.getByRole('button', { name: 'Editar RN-001' }).click()
+  await page.getByRole('dialog').getByLabel('Título').fill('Título corregido a mano')
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click()
+  await expect(table.getByText('Título corregido a mano')).toBeVisible()
+
+  // Quitar una regla que no debió salir
+  await table.getByRole('button', { name: 'Quitar RN-001' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitar' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(table.getByRole('button', { name: 'Ver RN-001' })).toBeHidden()
+
+  // El documento importado se lee en la app con las citas marcadas
+  await page.getByRole('button', { name: /Documento de requisitos/ }).click()
+  await expect(page.getByText(/Documento de requisitos de equipo\/bot-soporte/)).toBeVisible()
+  await expect(page.locator('mark').first()).toBeVisible()
 })

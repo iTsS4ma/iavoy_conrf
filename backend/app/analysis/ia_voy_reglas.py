@@ -27,8 +27,8 @@ import json
 import os
 import re
 
-NAME_RE = re.compile(r"^test_rn(\d{3})(?:_|$)", re.IGNORECASE)
-ID_RE = re.compile(r"^RN-\d{3}$")
+NAME_RE = re.compile(r"^test_(r[nf])(\d{3})(?:_|$)", re.IGNORECASE)
+ID_RE = re.compile(r"^R[NF]-\d{3}$")
 MAX_MESSAGE = 300
 ENV_OUT = "IA_VOY_REGLAS_OUT"
 ENV_NO_NET = "IA_VOY_SIN_RED"
@@ -100,7 +100,7 @@ def rules_of(item) -> list[str]:
     name = getattr(item, "originalname", None) or item.name
     match = NAME_RE.match(name)
     if match:
-        ids.append(f"RN-{match.group(1)}")
+        ids.append(f"{match.group(1).upper()}-{match.group(2)}")
     # Ordenadas (como app.analyses.reglas). Lo que no tiene formato RN-### también se reporta: el backend avisa
     return sorted({i for i in ids if i})
 

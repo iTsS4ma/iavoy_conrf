@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from '@/shared/hooks/useToast'
 import { Button, Card, Chip, ErrorState, Icon, PageLoader, Spinner } from '@/shared/ui'
-import { projectRulesQuery, rulesApi, RULES_FILENAME, useProjectRules } from '../api/rules.api'
+import { documentTextQuery, projectRulesQuery, rulesApi, RULES_FILENAME, useProjectRules } from '../api/rules.api'
 import type { ImportedRules, ProjectRules, RulesValidation } from '../types'
 import { baseName, INVALID_DOCUMENT, isDocument, NO_AI_FOR_DOCUMENTS, proposalDetail, saveText } from '../utils/rules'
 import { useImportRules } from '../hooks/useImportRules'
@@ -15,6 +15,7 @@ import { ImportNotice } from './ImportNotice'
 import { RuleTestsCard } from './RuleTestsCard'
 import { WriteRuleCard } from './WriteRuleCard'
 import { RulesApprovalTable } from './RulesApprovalTable'
+import { DocumentTextCard } from './DocumentTextCard'
 import { ProposalCard } from './ProposalCard'
 import { QuestionsCard } from './QuestionsCard'
 import { ReviewCard } from './ReviewCard'
@@ -92,6 +93,8 @@ function Editor({ repoId, data }: { repoId: string; data: ProjectRules }) {
     setText(done.content)
     setResult(done.validation)
     setNotice(done)
+    // El texto del documento leído se guardó en el servidor: se vuelve a pedir para el apartado «Documento de requisitos»
+    void queryClient.invalidateQueries({ queryKey: documentTextQuery(repoId).queryKey })
     if (!done.validation.valid && !done.contradictions.length) setAdvanced(true)
   })
   const fromDocument = (path: string) => {
@@ -321,6 +324,7 @@ function RulesFlow({ repoId, data, inReport }: { repoId: string; data: ProjectRu
         {rules.length > 0 && <ProposalCard repoId={repoId} data={data} />}
         <QuestionsCard repoId={repoId} data={data} />
         <RulesApprovalTable repoId={repoId} data={data} />
+        <DocumentTextCard repoId={repoId} rules={rules} />
       </div>
       <div className={cn('space-y-4', show(2))}>
         <AutoVerifyCard repoId={repoId} />
@@ -331,7 +335,7 @@ function RulesFlow({ repoId, data, inReport }: { repoId: string; data: ProjectRu
       </div>
       <details className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
         <summary className="cursor-pointer text-sm font-medium text-slate-600 dark:text-slate-300">
-          Herramientas avanzadas: escribir una regla, arnés, pruebas una por una y comparación con lo que sabes
+          Herramientas avanzadas: escribir una regla o un requerimiento, arnés, pruebas una por una y comparación con lo que sabes
         </summary>
         <div className="mt-4 space-y-4">
           <WriteRuleCard repoId={repoId} canWrite={data.can_import} />

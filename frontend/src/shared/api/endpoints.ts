@@ -58,6 +58,12 @@ export const EP = {
     control: (projectId: string) => `/api/projects/${projectId}/reglas/concordancia`,
     expected: (projectId: string, ruleId: string) => `/api/projects/${projectId}/reglas/${ruleId}/esperado`,
     write: (projectId: string) => `/api/projects/${projectId}/reglas/redactar`,
+    /** PUT (corregir lo que salió del documento) / DELETE (quitarla) de una regla o requerimiento */
+    rule: (projectId: string, ruleId: string) => `/api/projects/${projectId}/reglas/regla/${ruleId}`,
+    /** POST: regla o requerimiento escrito a mano, sin IA */
+    manual: (projectId: string) => `/api/projects/${projectId}/reglas/manual`,
+    /** GET: el texto del documento de requisitos del que salieron */
+    documentText: (projectId: string) => `/api/projects/${projectId}/reglas/texto`,
     answer: (projectId: string, ruleId: string) => `/api/projects/${projectId}/reglas/${ruleId}/respuesta`,
     contradiction: (projectId: string) => `/api/projects/${projectId}/reglas/contradiccion`,
     /** Reglas propuestas para un repo sin requisitos: GET (giros y lo que supone el programa) / POST (proponer o confirmar el giro) */

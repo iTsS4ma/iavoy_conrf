@@ -227,7 +227,7 @@ def test_con_el_resultado_del_plugin(tmp_path):
     r2 = check.results[1]
     assert (r2.status, r2.level) == ("no_cumple", "pruebas") and r2.detail == "1 de 2 prueba(s) falla(n)"
     assert [t.name for t in r2.tests] == ["tests/test_p.py::test_b", "tests/test_p.py::test_a"]
-    assert check.tests_ran is True and check.warnings == ["tests/test_p.py::test_b usa «RN-01», que no cumple el formato RN-###"]
+    assert check.tests_ran is True and check.warnings == ["tests/test_p.py::test_b usa «RN-01», que no cumple el formato RN-### ni RF-###"]
     # Sin reglas.json (pytest no corrió) se usan las pruebas leídas del código
     sin = with_tests(correr(root, files), None, None)
     assert sin.tests_ran is False and sin.results[1].status == "sin_verificar"

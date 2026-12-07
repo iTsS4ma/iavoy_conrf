@@ -58,15 +58,17 @@ def _ia_voy_preparar():
     return preparar
 '''
 
-SYSTEM = """Eres el autor de las pruebas de reglas de negocio de IA voy. Recibes UNA regla de negocio, el mapa del
+SYSTEM = """Eres el autor de las pruebas de reglas de negocio de IA voy. Recibes UNA regla de negocio (o un requerimiento
+funcional: algo que el sistema debe permitir hacer, que se prueba igual), el mapa del
 backend (endpoints, esquemas, modelos, roles), el arnés de pruebas (conftest.py) y fragmentos del código. Escribes un
 módulo pytest que comprueba si el código CUMPLE la regla. La prueba es la evidencia: debe FALLAR si el código no
 cumple la regla y PASAR si la cumple. El oráculo es la REGLA, no lo que hace el código hoy: si el código hace otra
 cosa que lo que dice la regla, la prueba debe fallar.
 
 Estructura obligatoria (regla de oro):
-- Cada prueba lleva `@pytest.mark.regla("RN-###")` con el id de la regla y se define como
-  `def test_rn###_<algo>(fixtures…):` (con espacio después de `def`).
+- Cada prueba lleva `@pytest.mark.regla("<ID>")` con el id EXACTO que recibes (RN-### si es una regla de negocio,
+  RF-### si es un requerimiento funcional) y se define como `def test_rn###_<algo>(fixtures…):` o
+  `def test_rf###_<algo>(fixtures…):` con el mismo prefijo y número del id (con espacio después de `def`).
 - El *Dado* se prepara SOLO con los fixtures del arnés (`api`, `como(rol)`, `crear_…()`, `reloj`, `buzon`…) y
   `preparar(condicion, motivo)` para comprobar que la preparación salió bien. Todos son FIXTURES: pídelos como
   argumentos de la prueba (`def test_rn001_x(como, crear_producto, preparar):`); no se importan (p. ej.
@@ -696,7 +698,7 @@ def validate(
         tests.append(node.name)
         marks = [*module_marks, *_rule_marks(node.decorator_list)]
         named = reglas.TEST_NAME_RE.match(node.name)
-        ids = set(marks) | ({f"RN-{named.group(1)}"} if named else set())
+        ids = set(marks) | ({reglas.test_id(named)} if named else set())
         if rule_id not in ids:
             errors.append(f'línea {node.lineno}: `{node.name}` no lleva @pytest.mark.regla("{rule_id}")')
         elif ids - {rule_id}:

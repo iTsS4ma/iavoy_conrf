@@ -4,7 +4,7 @@
  * En la revisión de Nuevo análisis, `ana-lopez/scraper-precios` (aún no es proyecto) trae un archivo con errores, y
  * los repos CRUD de prueba (fixtures/crudRules.ts) traen su archivo real.
  */
-import type { BusinessRuleResult, BusinessRules, Concordance, ControlExpected, ControlItem, ImportedRules, ImportRulesRequest, ProjectRules, RuleApproval, RulePreview, RulesPrecheck, RuleStatus, RulesValidation } from '@/features/rules/types'
+import type { BusinessRuleResult, BusinessRules, Concordance, ControlExpected, ControlItem, DocumentText, ImportedRules, ImportRulesRequest, ProjectRules, RuleApproval, RuleClass, RuleEdit, RuleNew, RulePreview, RulesPrecheck, RuleStatus, RulesValidation } from '@/features/rules/types'
 import type { RulesDiff } from '@/features/compare/types'
 import type { Severity } from '@/shared/types/common'
 import { findRepoByName, getRepo } from './db'
@@ -165,7 +165,7 @@ function parse(text: string): { project: string; rules: ParsedRule[] } {
     if (unknown.length) throw new RulesError(`${where}: campo desconocido \`${unknown[0]}\` (campos válidos: ${RULE_FIELDS.join(', ')})`)
     const id = value(block, 'id')
     if (!id) throw new RulesError(`${where}: falta \`id\``)
-    if (!/^RN-\d{3}$/.test(id)) throw new RulesError(`${where}: \`${id}\` no cumple el formato \`RN-###\` (p. ej. RN-001)`)
+    if (!/^R[NF]-\d{3}$/.test(id)) throw new RulesError(`${where}: \`${id}\` no cumple el formato \`RN-###\` ni \`RF-###\` (p. ej. RN-001 o RF-001)`)
     const ruleWhere = `${where} · ${id}`
     const severity = value(block, 'severidad')
     if (!severity) throw new RulesError(`${ruleWhere}: falta \`severidad\``)
@@ -188,6 +188,7 @@ function parse(text: string): { project: string; rules: ParsedRule[] } {
       pattern: Boolean(forbidden ?? required), forbidden, required,
       tipo: (tipo ?? null) as RulePreview['tipo'], status: status as RuleApproval, source: value(block, 'fuente') ?? null, doubts, scenarios,
       quote: value(block, 'cita') ?? null, quote_ok: /^\s*cita_verificada\s*=\s*true/m.test(block) ? true : /^\s*cita_verificada\s*=\s*false/m.test(block) ? false : null,
+      clase: id.startsWith('RF-') ? ('requerimiento' as const) : ('regla' as const),
       approved_by: /^\s*aprobada_por\s*=\s*"programa"/m.test(block) ? ('programa' as const) : null,
       paths: [...(/^\s*rutas\s*=\s*\[([^\]]*)\]/m.exec(block)?.[1] ?? '').matchAll(/["']([^"']+)["']/g)].map((m) => m[1].replace(/^\.?\/+/, '')),
     }
@@ -199,7 +200,7 @@ function parse(text: string): { project: string; rules: ParsedRule[] } {
 /** `# CONTRADICCIÓN RN-002 RN-004: …` (lo escribe el importador): inválido mientras existan las dos reglas. */
 function checkMarkedContradictions(text: string, ids: Set<string>) {
   text.split('\n').forEach((line, i) => {
-    const m = /^\s*#\s*CONTRADICCI[OÓ]N\s+(RN-\d{3})\s+(?:y\s+)?(RN-\d{3})\s*:?\s*(.*)$/i.exec(line)
+    const m = /^\s*#\s*CONTRADICCI[OÓ]N\s+(R[NF]-\d{3})\s+(?:y\s+)?(R[NF]-\d{3})\s*:?\s*(.*)$/i.exec(line)
     if (!m) return
     const [a, b, reason] = [m[1].toUpperCase(), m[2].toUpperCase(), m[3].trim()]
     if (a !== b && ids.has(a) && ids.has(b)) {
@@ -537,6 +538,10 @@ export function importDocument(body: ImportRulesRequest): ImportedRules | string
     }
   })
   const content = lines.join('\n') + '\n'
+  // El documento leído se guarda para mostrarlo en «Documento de requisitos» (en la demo, armado con las citas)
+  if (body.project_id && name) {
+    rememberDocument(body.project_id, name, [`Documento de requisitos de ${project}`, '', ...rules.flatMap((r) => [r.fuente, `${r.cita} ${r.descripcion}`, ''])].join('\n'))
+  }
   return {
     content, count: rules.length, source, model: 'Gemini 3.5 Flash Lite',
     contradictions: pair ? [`${rid(pair.a)} (${rules[pair.a].fuente}) y ${rid(pair.b)} (${rules[pair.b].fuente}): ${pair.motivo}`] : [],
@@ -625,19 +630,18 @@ export function answerDoubt(repoId: string, ruleId: string, doubt: string, answe
 }
 
 /** Simula a la IA: una regla en borrador con la frase del equipo como descripción. */
-export function writeRule(repoId: string, sentence: string): ProjectRules | string {
+export function writeRule(repoId: string, sentence: string, clase: RuleClass = 'regla'): ProjectRules | string {
   const repo = getRepo(repoId)
   if (!sentence.trim()) return 'Escribe la regla con tus palabras'
   const text = uploads.get(repoId)?.content ?? ['[proyecto]', `nombre  = ${q(repo.name)}`, 'formato = 2', ''].join('\n')
-  const used = [...text.matchAll(/^\s*id\s*=\s*"RN-(\d+)"/gm)].map((m) => Number(m[1]))
-  const id = `RN-${String(Math.max(0, ...used) + 1).padStart(3, '0')}`
+  const id = nextId(text, clase)
   const title = sentence.trim().replace(/\s+/g, ' ').slice(0, 100)
   const block = [
     '', '[[regla]]', `id          = "${id}"`, `titulo      = ${q(title)}`, `descripcion = ${q(sentence.trim())}`, 'severidad   = "media"', 'tipo        = "datos"',
     'estado      = "borrador"', 'fuente      = "Escrita por el equipo"', 'dudas       = []',
   ].join('\n')
   uploads.set(repoId, { content: `${text.trimEnd()}\n${block}\n`, updated_at: new Date().toISOString() })
-  return { ...projectRules(repoId), messages: [`${id} agregada en borrador: revísala y apruébala`] }
+  return { ...projectRules(repoId), messages: [clase === 'requerimiento' ? `${id} agregado en borrador: revísalo y apruébalo` : `${id} agregada en borrador: revísala y apruébala`] }
 }
 
 export function setDoubts(repoId: string, ruleId: string, doubts: string[]): ProjectRules | string {
@@ -680,4 +684,103 @@ export function setExpected(repoId: string, ruleId: string, expected: ControlExp
   else delete current[ruleId]
   EXPECTED.set(repoId, current)
   return concordance(repoId)
+}
+
+// ─── Requerimientos funcionales y edición de lo que salió del documento ───
+
+const nextId = (text: string, clase: RuleClass) => {
+  const prefix = clase === 'requerimiento' ? 'RF' : 'RN'
+  const used = [...text.matchAll(new RegExp(`^\\s*id\\s*=\\s*"${prefix}-(\\d+)"`, 'gm'))].map((m) => Number(m[1]))
+  return `${prefix}-${String(Math.max(0, ...used) + 1).padStart(3, '0')}`
+}
+
+const oneLine = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim()
+
+/** El bloque [[regla]] completo (campos + ejemplos) de una regla */
+function ruleBlock(r: RulePreview & { description: string }): string {
+  const out = ['[[regla]]', `id          = ${q(r.id)}`, `titulo      = ${q(oneLine(r.title))}`, `descripcion = ${q(oneLine(r.description))}`, `severidad   = ${q(r.severity)}`]
+  if (r.tipo) out.push(`tipo        = ${q(r.tipo)}`)
+  out.push(`estado      = ${q(r.status ?? 'borrador')}`)
+  if (r.approved_by === 'programa' && r.status === 'aprobada') out.push('aprobada_por = "programa"')
+  if (r.source) out.push(`fuente      = ${q(oneLine(r.source))}`)
+  if (r.quote) out.push(`cita        = ${q(oneLine(r.quote))}`)
+  if (r.quote && r.quote_ok != null) out.push(`cita_verificada = ${r.quote_ok}`)
+  out.push(`dudas       = [${(r.doubts ?? []).map(q).join(', ')}]`)
+  for (const e of r.scenarios ?? []) out.push('', '  [[regla.escenario]]', `  dado     = ${q(oneLine(e.given))}`, `  cuando   = ${q(oneLine(e.when))}`, `  entonces = ${q(oneLine(e.then))}`)
+  return out.join('\n')
+}
+
+/** Reemplaza (o quita, con `block = null`) el bloque de una regla, ejemplos incluidos */
+function replaceBlock(text: string, id: string, block: string | null): string {
+  const lines = text.split('\n')
+  const starts = lines.flatMap((l, i) => (/^\s*\[\[\s*regla\s*\]\]/.test(l) ? [i] : []))
+  const i = starts.findIndex((st, n) => lines.slice(st, starts[n + 1] ?? lines.length).some((l) => new RegExp(`^\\s*id\\s*=\\s*"${id}"`).test(l)))
+  const start = starts[i]
+  let end = starts[i + 1] ?? lines.length
+  // Los comentarios que van antes de la siguiente regla se quedan
+  while (end > start + 1 && (lines[end - 1].trim() === '' || lines[end - 1].trim().startsWith('#'))) end--
+  lines.splice(start, end - start, ...(block === null ? [] : block.split('\n')))
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n')
+}
+
+const DOCUMENT_TEXTS = new Map<string, DocumentText>()
+
+const quoteIn = (repoId: string, quote: string): boolean | null => {
+  const doc = DOCUMENT_TEXTS.get(repoId)
+  return doc?.text ? oneLine(doc.text).toLowerCase().includes(oneLine(quote).toLowerCase()) : null
+}
+
+export function documentText(repoId: string): DocumentText {
+  return DOCUMENT_TEXTS.get(repoId) ?? { name: null, text: '', origin: null, unreadable: false, truncated: false }
+}
+
+/** En la demo no hay documento real: se guarda un texto de ejemplo con el nombre del archivo importado */
+export function rememberDocument(repoId: string, name: string, text: string) {
+  DOCUMENT_TEXTS.set(repoId, { name, text, origin: 'subido', unreadable: false, truncated: false })
+}
+
+export function editRule(repoId: string, ruleId: string, body: RuleEdit): ProjectRules | string {
+  const cur = editable(repoId)
+  if (typeof cur === 'string') return cur
+  const rule = cur.rules.find((r) => r.id === ruleId)
+  if (!rule) return `${ruleId} no está en las reglas del proyecto`
+  if (body.title !== undefined && !oneLine(body.title)) return 'El título no puede quedar vacío'
+  if (body.description !== undefined && !oneLine(body.description)) return 'La descripción no puede quedar vacía'
+  const next = { ...rule, ...Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) } as ParsedRule
+  if (body.quote !== undefined) next.quote_ok = body.quote ? quoteIn(repoId, body.quote) : null
+  const messages = [`${ruleId} guardad${rule.clase === 'requerimiento' ? 'o' : 'a'}`]
+  const meaning = body.title !== undefined || body.description !== undefined || body.scenarios !== undefined
+  if (meaning && rule.status === 'aprobada' && (oneLine(body.title ?? rule.title) !== oneLine(rule.title) || oneLine(body.description ?? rule.description) !== oneLine(rule.description) || JSON.stringify(body.scenarios ?? rule.scenarios) !== JSON.stringify(rule.scenarios))) {
+    next.status = 'borrador'
+    next.approved_by = null
+    messages.push(`${ruleId} cambió: volvió a borrador. Apruébal${rule.clase === 'requerimiento' ? 'o' : 'a'} de nuevo y usa «Preparar todo» para rehacer su prueba`)
+  }
+  if (body.quote && next.quote_ok === false) messages.push(`${ruleId}: la cita nueva no aparece tal cual en el documento; revísala`)
+  cur.save(replaceBlock(cur.text, ruleId, ruleBlock(next)))
+  return { ...projectRules(repoId), messages: [...messages, ...(cur.inRepo ? [REPO_COPY_NOTE] : [])] }
+}
+
+export function removeRule(repoId: string, ruleId: string): ProjectRules | string {
+  const cur = editable(repoId)
+  if (typeof cur === 'string') return cur
+  const rule = cur.rules.find((r) => r.id === ruleId)
+  if (!rule) return `${ruleId} no está en las reglas del proyecto`
+  if (cur.rules.length === 1) return 'Es lo único que queda: para quitarlo todo usa «Quitar reglas»'
+  cur.save(replaceBlock(cur.text, ruleId, null))
+  return { ...projectRules(repoId), messages: [`${ruleId} ${rule.clase === 'requerimiento' ? 'quitado' : 'quitada'}`, ...(cur.inRepo ? [REPO_COPY_NOTE] : [])] }
+}
+
+export function addRule(repoId: string, body: RuleNew): ProjectRules | string {
+  if (!oneLine(body.title) || !oneLine(body.description)) return 'Escribe el título y la descripción'
+  const cur = editable(repoId)
+  const text = typeof cur === 'string' ? ['[proyecto]', `nombre  = ${q(getRepo(repoId).name)}`, 'formato = 2', ''].join('\n') : cur.text
+  const id = nextId(text, body.clase)
+  const block = ruleBlock({
+    id, title: body.title, description: body.description, severity: body.severity ?? 'media', pattern: false, tipo: body.tipo ?? null, status: 'borrador',
+    source: body.source || 'Escrita por el equipo', quote: body.quote || null, quote_ok: body.quote ? quoteIn(repoId, body.quote) : null, doubts: [], scenarios: body.scenarios ?? [],
+  })
+  const content = `${text.trimEnd()}\n\n${block}\n`
+  if (typeof cur === 'string') uploads.set(repoId, { content, updated_at: new Date().toISOString() })
+  else cur.save(content)
+  return { ...projectRules(repoId), messages: [`${id} ${body.clase === 'requerimiento' ? 'agregado' : 'agregada'} en borrador`] }
 }

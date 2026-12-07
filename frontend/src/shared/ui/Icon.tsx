@@ -2,6 +2,7 @@ const PATHS = {
   flow: 'M4 5h5v5H4zM15 5h5v5h-5zM9.5 14h5v5h-5zM9 7.5h6M12 10v4',
   home: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
   plus: 'M12 5v14M5 12h14',
+  pencil: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z',
   doc: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
   code: 'M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12',

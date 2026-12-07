@@ -73,6 +73,17 @@ class RulesStore:
         self.conn.commit()
         return self.upload(repo_id)
 
+    def document(self, repo_id: str) -> sqlite3.Row | None:
+        """El documento de requisitos guardado (nombre y texto) del que salieron las reglas, o None."""
+        return self.conn.execute("SELECT * FROM rules_document WHERE repo_id = ?", (repo_id,)).fetchone()
+
+    def save_document(self, repo_id: str, name: str, text: str) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO rules_document (repo_id, name, text, updated_at) VALUES (?, ?, ?, ?)",
+            (repo_id, name, text, _now()),
+        )
+        self.conn.commit()
+
     def delete_upload(self, repo_id: str) -> None:
         self.conn.execute("DELETE FROM business_rules_upload WHERE repo_id = ?", (repo_id,))
         self.conn.commit()

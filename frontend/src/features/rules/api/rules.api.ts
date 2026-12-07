@@ -2,7 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { EP } from '@/shared/api/endpoints'
 import { download, http, openDocument } from '@/shared/api/http'
 import type { FixResponse } from '@/features/findings/types'
-import type { BusinessRules, HarnessView, ProposalOptions, ImportedRules, ImportRulesRequest, ControlExpected, Concordance, DoubtAnswer, MatrixCell, PermissionMatrix, PrepareView, ProjectRules, RuleApproval, RulesPrecheck, RulesValidation, RuleTestsView } from '../types'
+import type { BusinessRules, HarnessView, ProposalOptions, ImportedRules, ImportRulesRequest, ControlExpected, Concordance, DoubtAnswer, MatrixCell, PermissionMatrix, PrepareView, ProjectRules, RuleApproval, RuleClass, RuleEdit, RuleNew, DocumentText, RulesPrecheck, RulesValidation, RuleTestsView } from '../types'
 
 export const RULES_FILENAME = 'reglas_negocio.toml'
 
@@ -24,7 +24,13 @@ export const rulesApi = {
   /** «Sí, todas aplican» / «No aplica»: «no» quita las reglas */
   confirm: (repoId: string, ids: string[], answer: DoubtAnswer) => http.post<ProjectRules>(EP.rules.confirm(repoId), { ids, answer }),
   /** «Escribe una regla con tus palabras»: la IA la redacta y se agrega en borrador */
-  writeRule: (repoId: string, text: string) => http.post<ProjectRules>(EP.rules.write(repoId), { text }),
+  writeRule: (repoId: string, text: string, clase: RuleClass = 'regla') => http.post<ProjectRules>(EP.rules.write(repoId), { text, clase }),
+  /** Corrige lo que salió del documento (texto, gravedad, cita, ejemplos); si estaba aprobada y cambia su sentido vuelve a borrador */
+  editRule: (repoId: string, ruleId: string, body: RuleEdit) => http.put<ProjectRules>(EP.rules.rule(repoId, ruleId), body),
+  removeRule: (repoId: string, ruleId: string) => http.delete<ProjectRules>(EP.rules.rule(repoId, ruleId)),
+  /** Regla o requerimiento escrito a mano (sin IA), en borrador */
+  addRule: (repoId: string, body: RuleNew) => http.post<ProjectRules>(EP.rules.manual(repoId), body),
+  documentText: (repoId: string) => http.get<DocumentText>(EP.rules.documentText(repoId)),
   /** El documento manda: parches de la IA para que el código cumpla la regla */
   fixCode: (repoId: string, ruleId: string) => http.post<FixResponse>(EP.rules.testFixCode(repoId, ruleId)),
   concordance: (repoId: string) => http.get<Concordance>(EP.rules.control(repoId)),
@@ -101,3 +107,6 @@ export const useRuleTests = (repoId: string, enabled = true) =>
   useQuery({ ...ruleTestsQuery(repoId), enabled: Boolean(repoId) && enabled, refetchInterval: (q) => (q.state.data?.busy ? 2000 : false) })
 
 export const prepareQuery = (repoId: string) => queryOptions({ queryKey: ['rules', repoId, 'preparar'], queryFn: () => rulesApi.prepare(repoId) })
+
+export const documentTextQuery = (repoId: string) => queryOptions({ queryKey: ['rules', repoId, 'texto'], queryFn: () => rulesApi.documentText(repoId) })
+export const useDocumentText = (repoId: string) => useQuery({ ...documentTextQuery(repoId), enabled: Boolean(repoId) })

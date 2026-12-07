@@ -58,7 +58,7 @@ describe('validación simulada de reglas_negocio.toml', () => {
   })
 
   it('indica la línea del error, como el backend', () => {
-    expect(validate(base.replace('RN-001', 'RN-1')).error).toBe('línea 4: `RN-1` no cumple el formato `RN-###` (p. ej. RN-001)')
+    expect(validate(base.replace('RN-001', 'RN-1')).error).toBe('línea 4: `RN-1` no cumple el formato `RN-###` ni `RF-###` (p. ej. RN-001 o RF-001)')
     expect(validate(base.replace('[proyecto]', '')).valid).toBe(false)
     expect(validate(base.replace('nombre = "Tienda"', 'nombre = "Tienda"\nautor = "X"')).error).toBe('[proyecto]: campo desconocido `autor` (campos válidos: nombre, version)')
     expect(validate(`${base}rutas = "app/"\n`).error).toContain('`rutas` debe ser una lista')
@@ -103,7 +103,7 @@ describe('revisión de reglas en Nuevo análisis', () => {
   const ok = (rules = 2, project = 'Tienda'): RulesValidation => ({
     valid: true, error: null, project, rules: Array.from({ length: rules }, (_, i) => ({ id: `RN-00${i + 1}`, title: 'T', severity: 'alta', pattern: false })), warnings: [],
   })
-  const bad: RulesValidation = { valid: false, error: 'línea 9: `R1` no cumple el formato `RN-###` (p. ej. RN-001)', project: null, rules: [] }
+  const bad: RulesValidation = { valid: false, error: 'línea 9: `R1` no cumple el formato `RN-###` ni `RF-###` (p. ej. RN-001 o RF-001)', project: null, rules: [] }
   const check = (over: Partial<RulesPrecheck>): RulesPrecheck => ({
     repo: 'equipo/tienda', status: 'missing', message: null, file: null, project_id: null, uploaded: null, active: null, template: '', checked: null,
     documents: [], can_import: false, ...over,
@@ -195,7 +195,7 @@ describe('revisión de reglas en Nuevo análisis', () => {
     })
     expect(errors.map((e) => e?.replace(/ \(.*$/, ''))).toEqual([
       '[proyecto]: campo desconocido `autor`',
-      'línea 11: `R1` no cumple el formato `RN-###`',
+      'línea 11: `R1` no cumple el formato `RN-###` ni `RF-###`',
       'línea 20 · RN-002: `severidad` debe ser alta, media o baja',
       'línea 27 · RN-003: falta `descripcion`',
       'línea 34 · RN-004: `rutas` debe ser una lista, p. ej. ["app/pagos/"]',
