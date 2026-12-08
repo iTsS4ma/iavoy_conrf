@@ -7,8 +7,9 @@ import { useAppChanges } from '@/features/editor/api/changes.api'
 import { useProjectRules, useReportRules } from '../api/rules.api'
 import { useFixRule } from '../hooks/useFixRule'
 import type { BusinessRuleResult, BusinessRules, RuleClass, RuleStatus } from '../types'
-import { CLASS_TEXT, classOfId, draftCount, filterRules, LEVEL, LIGHT, OUTCOME, plain, plainSummary, RESULTS_ID, STATUS, testFunction, type StatusFilter } from '../utils/rules'
+import { CLASS_TEXT, classOfId, coverage, plainRequirement, statusOf, draftCount, filterRules, LEVEL, LIGHT, OUTCOME, plain, plainSummary, RESULTS_ID, testFunction, type StatusFilter } from '../utils/rules'
 import { RulesSettings } from './RulesSettings'
+import { PriorityBadge } from './PriorityBadge'
 
 const FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'todas', label: 'Todas' },
@@ -16,6 +17,14 @@ const FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'prueba_rota', label: 'Prueba rota' },
   { value: 'sin_verificar', label: 'Sin verificar' },
   { value: 'cumple', label: 'Cumple' },
+]
+
+const RF_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: 'todas', label: 'Todos' },
+  { value: 'no_cumple', label: 'Con fallas' },
+  { value: 'no_implementada', label: 'No implementados' },
+  { value: 'sin_verificar', label: 'Sin verificar' },
+  { value: 'cumple', label: 'Implementados' },
 ]
 
 function Notices({ data, repoId }: { data: BusinessRules; repoId: string }) {
@@ -242,6 +251,8 @@ function ResultsCard({ data, clase, first, repoId, weight }: { data: BusinessRul
   const fixed = useFixedRules(repoId)
   const list = filterRules(data.rules, status)
   const { summary } = data
+  const rf = clase === 'requerimiento'
+  const cov = coverage(data.rules)
 
   return (
     <Card id={first ? RESULTS_ID : undefined} className="overflow-hidden" aria-label={CLASS_TEXT[clase].title}>
@@ -250,17 +261,29 @@ function ResultsCard({ data, clase, first, repoId, weight }: { data: BusinessRul
           <h2 className="font-semibold">{CLASS_TEXT[clase].title} · {data.project}</h2>
           <p className="text-xs text-slate-400 mt-0.5 font-mono truncate">{data.source}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2" aria-label="Resumen de reglas">
-          <Chip tone="success">{summary.cumple} cumplen</Chip>
-          <Chip tone="danger">{summary.no_cumple} no cumplen</Chip>
-          {summary.no_implementada > 0 && <Chip tone="danger">{summary.no_implementada} no implementada(s)</Chip>}
+        <div className="flex flex-wrap items-center gap-2" aria-label={rf ? 'Resumen de requerimientos' : 'Resumen de reglas'}>
+          <Chip tone="success">{summary.cumple} {rf ? 'implementados' : 'cumplen'}</Chip>
+          <Chip tone="danger">{summary.no_cumple} {rf ? 'con fallas' : 'no cumplen'}</Chip>
+          {summary.no_implementada > 0 && <Chip tone="danger">{summary.no_implementada} no implementado{rf ? (summary.no_implementada === 1 ? '' : 's') : '(s)'}</Chip>}
           {summary.prueba_rota > 0 && <Chip tone="brand">{summary.prueba_rota} con la prueba rota</Chip>}
           <Chip>{summary.sin_verificar} sin verificar</Chip>
           {summary.fuera_del_codigo > 0 && <Chip>{summary.fuera_del_codigo} fuera del código</Chip>}
         </div>
       </div>
-      {summary.total > 0 && (
+      {summary.total > 0 && !rf && (
         <p className="px-4 sm:px-5 py-3 text-sm font-medium border-b border-slate-100 dark:border-slate-800">{plainSummary(data.rules)}</p>
+      )}
+      {summary.total > 0 && rf && (
+        // Requerimientos funcionales: cuántas de las funciones pedidas ya existen y funcionan
+        <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="font-medium">Cobertura funcional: {cov.done} de {cov.total} funciones implementadas y funcionando</span>
+            <span className="font-semibold tabular-nums">{cov.pct} %</span>
+          </div>
+          <div className="mt-2 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden" role="progressbar" aria-label="Cobertura funcional" aria-valuenow={cov.pct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${cov.pct}%` }} />
+          </div>
+        </div>
       )}
       {!!data.regressions?.length && (
         <p role="alert" className="px-4 sm:px-5 py-3 text-sm border-b border-rose-100 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200">
@@ -276,7 +299,7 @@ function ResultsCard({ data, clase, first, repoId, weight }: { data: BusinessRul
       )}
       {first && <Notices data={data} repoId={repoId} />}
       <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-        <SegmentedControl options={FILTERS} value={status} onChange={setStatus} />
+        <SegmentedControl options={rf ? RF_FILTERS : FILTERS} value={status} onChange={setStatus} />
         <Link to={paths.settings(repoId)} className="hidden sm:block text-xs text-slate-400 hover:underline" title="El peso de las reglas en el score se cambia en Configuración → General">
           {weight > 0 ? `Pesan ${weight} % en el score: ajustar` : 'Pesan 0 % en el score: ajustar'}
         </Link>
@@ -292,7 +315,14 @@ function ResultsCard({ data, clase, first, repoId, weight }: { data: BusinessRul
             <tr className="border-b border-slate-100 dark:border-slate-800">
               <th className="px-5 py-2 font-medium">{clase === 'requerimiento' ? 'Requerimiento' : 'Regla'}</th>
               <th className="px-3 py-2 font-medium">
-                Severidad{' '}
+                {rf ? 'Prioridad' : 'Severidad'}{' '}
+                {rf ? (
+                  <InfoTip label="Prioridad">
+                    <span className="block"><b>Indispensable:</b> sin esta función el sistema no sirve.</span>
+                    <span className="block"><b>Deseable:</b> importante, pero el sistema funciona sin ella.</span>
+                    <span className="block"><b>Opcional:</b> mejora el sistema; puede esperar.</span>
+                  </InfoTip>
+                ) : (
                 <InfoTip label="Severidad">
                   <span className="block mb-1.5">Qué tan grave es que la regla no se cumpla.</span>
                   <span className="block"><b>Alta:</b> toca dinero, seguridad, permisos o datos personales.</span>
@@ -300,6 +330,7 @@ function ResultsCard({ data, clase, first, repoId, weight }: { data: BusinessRul
                   <span className="block"><b>Baja:</b> no toca dinero, seguridad ni datos personales, y el negocio sigue operando aunque falle (por ejemplo, un texto, un formato o un dato opcional).</span>
                   <span className="block mt-1.5 text-slate-500">En la nota de reglas de negocio una alta vale 3, una media 2 y una baja 1.</span>
                 </InfoTip>
+                )}
               </th>
               <th className="px-3 py-2 font-medium">Estado</th>
               <th className="px-3 py-2 font-medium">
@@ -332,16 +363,16 @@ function ResultsCard({ data, clase, first, repoId, weight }: { data: BusinessRul
                         <span className="font-mono text-xs text-slate-500 mr-2">{r.id}</span>
                         <span className="font-medium break-words">{r.title}</span>
                         <span className="block text-xs font-normal text-slate-500 mt-0.5">
-                          {LIGHT[plain(r).light].dot} {plain(r).text}
+                          {LIGHT[(rf ? plainRequirement(r) : plain(r)).light].dot} {(rf ? plainRequirement(r) : plain(r)).text}
                         </span>
                       </span>
                     </button>
                   </td>
                   <td className="md:px-3 md:py-3">
-                    <SeverityBadge sev={r.severity} />
+                    {rf ? <PriorityBadge sev={r.severity} /> : <SeverityBadge sev={r.severity} />}
                   </td>
                   <td className="md:px-3 md:py-3">
-                    <Chip tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Chip>
+                    <Chip tone={statusOf(clase, r.status).tone}>{statusOf(clase, r.status).label}</Chip>
                     {fixed.has(r.id) && (
                       <Chip tone="brand" className="mt-1 md:flex md:w-fit" title="Corregida con IA y guardada: el siguiente análisis aplica el cambio y vuelve a correr su prueba">
                         Corregida · falta analizar

@@ -129,7 +129,7 @@ class RulesError extends Error {}
 
 const PROJECT_FIELDS = ['nombre', 'version', 'formato']
 const KINDS = ['datos', 'flujo', 'calculo', 'permisos', 'auditoria', 'integracion', 'proceso']
-const RULE_FIELDS = ['aprobada_por', 'cita', 'cita_verificada', 'criterio', 'descripcion', 'dudas', 'estado', 'fuente', 'historia', 'ia', 'id', 'obligatorio', 'prohibido', 'responsable', 'rutas', 'severidad', 'tipo', 'titulo']
+const RULE_FIELDS = ['actor', 'aprobada_por', 'cita', 'cita_verificada', 'criterio', 'descripcion', 'dudas', 'estado', 'fuente', 'historia', 'ia', 'id', 'obligatorio', 'prohibido', 'responsable', 'rutas', 'severidad', 'tipo', 'titulo']
 
 const value = (block: string, key: string) => new RegExp(`^\\s*${key}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'm').exec(block)?.slice(1).find((v) => v !== undefined)
 const keys = (block: string) => [...block.matchAll(/^\s*([A-Za-z_]+)\s*=/gm)].map((m) => m[1])
@@ -189,6 +189,7 @@ function parse(text: string): { project: string; rules: ParsedRule[] } {
       tipo: (tipo ?? null) as RulePreview['tipo'], status: status as RuleApproval, source: value(block, 'fuente') ?? null, doubts, scenarios,
       quote: value(block, 'cita') ?? null, quote_ok: /^\s*cita_verificada\s*=\s*true/m.test(block) ? true : /^\s*cita_verificada\s*=\s*false/m.test(block) ? false : null,
       clase: id.startsWith('RF-') ? ('requerimiento' as const) : ('regla' as const),
+      actor: value(block, 'actor') ?? null,
       approved_by: /^\s*aprobada_por\s*=\s*"programa"/m.test(block) ? ('programa' as const) : null,
       paths: [...(/^\s*rutas\s*=\s*\[([^\]]*)\]/m.exec(block)?.[1] ?? '').matchAll(/["']([^"']+)["']/g)].map((m) => m[1].replace(/^\.?\/+/, '')),
     }
@@ -277,7 +278,7 @@ export function conflicts(rules: ParsedRule[]): string[] {
 export function validate(content: string): RulesValidation {
   try {
     const { project, rules } = parse(content)
-    return { valid: true, error: null, project, rules: rules.map(({ id, title, severity, pattern, description, tipo, status, source, doubts, scenarios, quote, quote_ok, approved_by }) => ({ id, title, severity, pattern, description, tipo, status, source, doubts, scenarios, quote, quote_ok, approved_by })), warnings: conflicts(rules) }
+    return { valid: true, error: null, project, rules: rules.map(({ id, title, severity, pattern, description, tipo, status, source, doubts, scenarios, quote, quote_ok, approved_by, clase, actor }) => ({ id, title, severity, pattern, description, tipo, status, source, doubts, scenarios, quote, quote_ok, approved_by, clase: clase === 'requerimiento' ? clase : undefined, actor: actor ?? undefined })), warnings: conflicts(rules) }
   } catch (e) {
     if (e instanceof RulesError) return { valid: false, error: e.message, project: null, rules: [] }
     throw e
@@ -700,6 +701,7 @@ const oneLine = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ')
 function ruleBlock(r: RulePreview & { description: string }): string {
   const out = ['[[regla]]', `id          = ${q(r.id)}`, `titulo      = ${q(oneLine(r.title))}`, `descripcion = ${q(oneLine(r.description))}`, `severidad   = ${q(r.severity)}`]
   if (r.tipo) out.push(`tipo        = ${q(r.tipo)}`)
+  if (r.actor && r.id.startsWith('RF-')) out.push(`actor       = ${q(oneLine(r.actor))}`)
   out.push(`estado      = ${q(r.status ?? 'borrador')}`)
   if (r.approved_by === 'programa' && r.status === 'aprobada') out.push('aprobada_por = "programa"')
   if (r.source) out.push(`fuente      = ${q(oneLine(r.source))}`)
@@ -776,7 +778,7 @@ export function addRule(repoId: string, body: RuleNew): ProjectRules | string {
   const text = typeof cur === 'string' ? ['[proyecto]', `nombre  = ${q(getRepo(repoId).name)}`, 'formato = 2', ''].join('\n') : cur.text
   const id = nextId(text, body.clase)
   const block = ruleBlock({
-    id, title: body.title, description: body.description, severity: body.severity ?? 'media', pattern: false, tipo: body.tipo ?? null, status: 'borrador',
+    id, title: body.title, actor: body.actor || null, description: body.description, severity: body.severity ?? 'media', pattern: false, tipo: body.tipo ?? null, status: 'borrador',
     source: body.source || 'Escrita por el equipo', quote: body.quote || null, quote_ok: body.quote ? quoteIn(repoId, body.quote) : null, doubts: [], scenarios: body.scenarios ?? [],
   })
   const content = `${text.trimEnd()}\n\n${block}\n`

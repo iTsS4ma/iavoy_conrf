@@ -84,13 +84,15 @@ class RulePreview(BaseModel):
     unconfirmed: bool = False
     # "requerimiento" (RF-###, requerimiento funcional) o "regla" (RN-###, regla de negocio): mismo flujo, se muestran aparte
     clase: Literal["regla", "requerimiento"] = "regla"
+    # Requerimientos funcionales: quién usa la función
+    actor: str | None = None
 
 
 def preview(r: reglas.BusinessRule) -> RulePreview:
     return RulePreview(
         id=r.id, title=r.title, severity=r.severity, pattern=bool(r.forbidden or r.required), description=r.description,
         tipo=r.tipo, status=r.status, source=r.source or r.story, doubts=list(r.doubts), quote=r.quote, quote_ok=r.quote_ok, approved_by=r.approved_by,
-        origin=r.origin, topic=r.topic, unconfirmed=r.unconfirmed, clase="requerimiento" if reglas.is_requirement(r.id) else "regla",
+        origin=r.origin, topic=r.topic, unconfirmed=r.unconfirmed, clase="requerimiento" if reglas.is_requirement(r.id) else "regla", actor=r.actor,
         scenarios=[ScenarioOut(given=s.given, when=s.when, then=s.then) for s in r.scenarios],
     )
 
@@ -1027,6 +1029,7 @@ class RuleEdit(BaseModel):
     """Lo que se puede corregir de una regla o requerimiento que salió del documento (null = no se cambia)."""
 
     title: str | None = Field(default=None, max_length=reglas.MAX_TITLE)
+    actor: str | None = Field(default=None, max_length=reglas.MAX_TITLE)
     description: str | None = Field(default=None, max_length=reglas.MAX_TEXT)
     severity: Literal["alta", "media", "baja"] | None = None
     tipo: Literal["datos", "flujo", "calculo", "permisos", "auditoria", "integracion", "proceso"] | None = None
@@ -1040,6 +1043,7 @@ class RuleNew(BaseModel):
 
     clase: Literal["regla", "requerimiento"] = "regla"
     title: str = Field(min_length=1, max_length=reglas.MAX_TITLE)
+    actor: str | None = Field(default=None, max_length=reglas.MAX_TITLE)
     description: str = Field(min_length=1, max_length=reglas.MAX_TEXT)
     severity: Literal["alta", "media", "baja"] = "media"
     tipo: Literal["datos", "flujo", "calculo", "permisos", "auditoria", "integracion", "proceso"] | None = None
@@ -1082,6 +1086,8 @@ def edit_rule(project_id: str, rule_id: str, body: RuleEdit, store: Analyses, us
         if not _one_line(body.description, reglas.MAX_TEXT):
             raise ApiError(422, "invalid_rule", "La descripción no puede quedar vacía")
         updates["descripcion"] = _one_line(body.description, reglas.MAX_TEXT)
+    if body.actor is not None:
+        updates["actor"] = _one_line(body.actor, reglas.MAX_TITLE) or None
     if body.severity is not None:
         updates["severidad"] = body.severity
     if body.tipo is not None:
@@ -1148,7 +1154,7 @@ def add_rule(project_id: str, body: RuleNew, store: Analyses, user_id: UserId, s
 
     quote = _one_line(body.quote, reglas.MAX_TEXT)
     rule = {
-        "clase": body.clase, "titulo": body.title, "descripcion": body.description, "severidad": body.severity, "tipo": body.tipo,
+        "clase": body.clase, "actor": body.actor, "titulo": body.title, "descripcion": body.description, "severidad": body.severity, "tipo": body.tipo,
         "fuente": body.source or "Escrita por el equipo", "cita": quote, "cita_ok": _quote_check(store, project_id, quote) if quote else None,
         "dudas": [], "escenarios": [{"dado": s.given, "cuando": s.when, "entonces": s.then} for s in body.scenarios],
     }

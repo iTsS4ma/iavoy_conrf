@@ -1,4 +1,5 @@
 import type { CHIP_TONES } from '@/shared/ui/styles'
+import type { Severity } from '@/shared/types/common'
 import type {
   BusinessRuleResult, Crosscheck, ProjectRules, RuleClass, RulePreview, Harness, HarnessOrigin, MapSummary, MatrixCell, PermissionMatrix, RuleLevel, RulesPrecheck, RuleStatus, RuleTestState,
   RuleTestsView, RulesValidation, RuleTestRun, SmokeStatus, StrengthStatus, SupportEvidence, TestOutcome,
@@ -385,4 +386,37 @@ export const CLASS_TEXT: Record<RuleClass, { title: string; plural: string; one:
 export function onlyClass(data: ProjectRules, clase: RuleClass): ProjectRules {
   const keep = <T extends { rules: RulePreview[] } | null>(src: T): T => (src ? { ...src, rules: src.rules.filter((r) => classOfId(r.id) === clase) } : src)
   return { ...data, repo: keep(data.repo), uploaded: keep(data.uploaded) }
+}
+
+/** Requerimientos funcionales: su importancia es prioridad (la gravedad del archivo, leída como prioridad) */
+export const PRIORITY: Record<Severity, { label: string; tone: Tone; hint: string }> = {
+  alta: { label: 'Indispensable', tone: 'danger', hint: 'Sin esta función el sistema no sirve' },
+  media: { label: 'Deseable', tone: 'brand', hint: 'Importante, pero el sistema funciona sin ella' },
+  baja: { label: 'Opcional', tone: 'neutral', hint: 'Mejora el sistema; puede esperar' },
+}
+
+/** Los estados dichos como se dicen de una función: implementada, con fallas o no implementada */
+const RF_LABELS: Partial<Record<RuleStatus, string>> = {
+  cumple: 'Implementado',
+  no_cumple: 'Con fallas',
+  no_implementada: 'No implementado',
+}
+
+export const statusOf = (clase: RuleClass, status: RuleStatus) =>
+  clase === 'requerimiento' && RF_LABELS[status] ? { ...STATUS[status], label: RF_LABELS[status] as string } : STATUS[status]
+
+/** El resultado de un requerimiento en una frase (la de `plain`, dicha de una función) */
+export function plainRequirement(r: BusinessRuleResult): { light: Light; text: string } {
+  const p = plain(r)
+  if (r.status === 'cumple') return { ...p, text: `La función existe y hace lo que pide. ${p.text}` }
+  if (r.status === 'no_implementada') return { ...p, text: 'No encontré en el código la función que pide este requerimiento.' }
+  if (r.status === 'no_cumple') return { ...p, text: `La función existe pero no cumple sus criterios de aceptación. ${p.text}` }
+  return p
+}
+
+/** Cobertura funcional: cuántos requerimientos (que se hacen en el código) están implementados y funcionan */
+export function coverage(rules: BusinessRuleResult[]): { done: number; total: number; pct: number } {
+  const inCode = rules.filter((r) => r.status !== 'fuera_del_codigo')
+  const done = inCode.filter((r) => r.status === 'cumple').length
+  return { done, total: inCode.length, pct: inCode.length ? Math.round((done / inCode.length) * 100) : 0 }
 }

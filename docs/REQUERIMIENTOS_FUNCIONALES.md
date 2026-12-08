@@ -21,6 +21,22 @@ negocio, leer en la app el documento PDF o Word que se sube, y un apartado para 
   - Si el documento no trajo requerimientos, su pestaña lo dice y deja agregarlos a mano.
 - En el reporte, la pestaña «Reglas y requerimientos» muestra los resultados en dos tarjetas separadas («Reglas de negocio» y «Requerimientos funcionales»), cada una con su resumen (cumplen / no cumplen / sin verificar).
 
+### En qué se distinguen de las reglas de negocio
+
+Comparten el proceso (aprobar, «Preparar todo», pruebas, prueba de fuerza), pero un requerimiento se escribe, se edita y se
+presenta como lo que es: una función que el sistema debe ofrecer.
+
+| | Regla de negocio (RN) | Requerimiento funcional (RF) |
+|---|---|---|
+| Se escribe | Título + descripción | **Actor** («Como agente: Buscar tickets por folio») + acción + para qué (campo `actor` en el TOML) |
+| Importancia | Gravedad: Alta / Media / Baja | **Prioridad**: Indispensable / Deseable / Opcional (es la misma `severidad`, leída como prioridad) |
+| Escenarios | Ejemplos | **Criterios de aceptación** |
+| Resultado | Cumple / No cumple / No implementada | **Implementado / Con fallas / No implementado** |
+| Resumen del reporte | «X de Y reglas se cumplen» | **Cobertura funcional**: X de Y funciones implementadas y funcionando, con barra |
+
+La IA extrae el actor, escribe el título como acción en infinitivo y la descripción como «Como <actor>, quiero <acción>
+para <para qué>»; también al escribir un requerimiento con tus palabras.
+
 ## 2. Leer el documento subido
 
 - Al importar un PDF (con texto) o un Word desde Configuración → Reglas, o automáticamente al analizar, se guarda su texto

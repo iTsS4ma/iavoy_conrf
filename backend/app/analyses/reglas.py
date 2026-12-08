@@ -58,7 +58,8 @@ MARKED_CONTRADICTION = re.compile(r"^\s*#\s*CONTRADICCI[OÓ]N\s+(R[NF]-\d{3})\s+
 TEST_NAME_RE = re.compile(r"^test_(r[nf])(\d{3})(?:_|$)", re.IGNORECASE)
 SEVERITIES = ("alta", "media", "baja")
 REQUIRED = ("id", "titulo", "descripcion", "severidad")
-OPTIONAL_TEXT = ("historia", "responsable", "criterio")
+# actor: quién usa la función (solo en los requerimientos funcionales, RF-###): «agente», «cajero»
+OPTIONAL_TEXT = ("historia", "responsable", "criterio", "actor")
 # Formato v2 (docs/PROPUESTA_REGLAS_VERIFICABLES.md §5): todos opcionales, un archivo v1 sigue siendo válido
 TYPES = ("datos", "flujo", "calculo", "permisos", "auditoria", "integracion", "proceso")
 STATES = ("borrador", "aprobada")
@@ -308,6 +309,8 @@ class BusinessRule:
     topic: str | None = None
     # Los de `[[regla.escenario]]` o, si no hay, el `criterio` leído como escenario
     scenarios: tuple[Scenario, ...] = ()
+    # Requerimientos funcionales: el rol que usa la función («Como agente, …»)
+    actor: str | None = None
 
     @property
     def approved(self) -> bool:
@@ -663,6 +666,7 @@ def _rule(raw: object, where: str) -> BusinessRule:
         ai=ai,
         story=_text(raw, "historia", where, MAX_TITLE, required=False),
         owner=_text(raw, "responsable", where, MAX_TITLE, required=False),
+        actor=_text(raw, "actor", where, MAX_TITLE, required=False),
         criterion=criterion,
         tipo=_choice(raw, "tipo", where, TYPES),
         status=_choice(raw, "estado", where, STATES) or "aprobada",

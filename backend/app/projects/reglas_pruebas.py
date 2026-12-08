@@ -302,6 +302,8 @@ def _rule_text(rule: reglas.BusinessRule) -> str:
         parts.append(f"criterio: {rule.criterion}")
     if rule.story:
         parts.append(f"historia: {rule.story}")
+    if rule.actor:
+        parts.append(f"requerimiento funcional; lo usa: {rule.actor}")
     return "\n".join(parts)
 
 

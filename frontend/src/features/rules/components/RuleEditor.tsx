@@ -31,6 +31,7 @@ export function RuleEditor({ rule, defaultClase, busy, onCancel, onSave }: {
 }) {
   const [clase, setClase] = useState<RuleClass>(rule?.clase ?? defaultClase ?? 'regla')
   const [title, setTitle] = useState(rule?.title ?? '')
+  const [actor, setActor] = useState(rule?.actor ?? '')
   const [description, setDescription] = useState(rule?.description ?? '')
   const [severity, setSeverity] = useState<Severity>(rule?.severity ?? 'media')
   const [tipo, setTipo] = useState<RuleKind | ''>(rule?.tipo ?? '')
@@ -38,6 +39,9 @@ export function RuleEditor({ rule, defaultClase, busy, onCancel, onSave }: {
   const [quote, setQuote] = useState(rule?.quote ?? '')
   const [scenarios, setScenarios] = useState<RuleScenario[]>(rule?.scenarios ?? [])
 
+  // Un requerimiento funcional se escribe distinto: quién lo usa, qué acción, para qué, prioridad y criterios de aceptación
+  const rf = clase === 'requerimiento'
+  const item = rf ? 'Criterio' : 'Ejemplo'
   const setScenario = (i: number, key: keyof RuleScenario, value: string) =>
     setScenarios((list) => list.map((s, n) => (n === i ? { ...s, [key]: value } : s)))
   const complete = scenarios.filter((s) => s.given.trim() && s.when.trim() && s.then.trim())
@@ -47,6 +51,7 @@ export function RuleEditor({ rule, defaultClase, busy, onCancel, onSave }: {
   const save = () => {
     const body: RuleEdit = {
       title: title.trim(),
+      ...(rf ? { actor: actor.trim() } : {}),
       description: description.trim(),
       severity,
       source: source.trim(),
@@ -76,21 +81,27 @@ export function RuleEditor({ rule, defaultClase, busy, onCancel, onSave }: {
             />
           </div>
         )}
+        {rf && (
+          <div>
+            <Label htmlFor="rule-actor">Quién lo usa (actor)</Label>
+            <Input id="rule-actor" value={actor} maxLength={120} placeholder="cajero, agente de soporte, administrador…" onChange={(e) => setActor(e.target.value)} />
+          </div>
+        )}
         <div>
-          <Label htmlFor="rule-title">Título</Label>
-          <Input id="rule-title" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+          <Label htmlFor="rule-title">{rf ? 'Qué debe poder hacer (acción)' : 'Título'}</Label>
+          <Input id="rule-title" value={title} maxLength={120} placeholder={rf ? 'Buscar un ticket por folio' : undefined} onChange={(e) => setTitle(e.target.value)} />
         </div>
         <div>
-          <Label htmlFor="rule-description">Descripción</Label>
+          <Label htmlFor="rule-description">{rf ? 'Para qué y qué debe pasar' : 'Descripción'}</Label>
           <textarea id="rule-description" value={description} maxLength={2000} rows={3} onChange={(e) => setDescription(e.target.value)} className={areaClass} />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <Label htmlFor="rule-severity">Gravedad si no se cumple</Label>
+            <Label htmlFor="rule-severity">{rf ? 'Prioridad' : 'Gravedad si no se cumple'}</Label>
             <Select id="rule-severity" value={severity} onChange={(e) => setSeverity(e.target.value as Severity)}>
-              <option value="alta">Alta</option>
-              <option value="media">Media</option>
-              <option value="baja">Baja</option>
+              <option value="alta">{rf ? 'Indispensable' : 'Alta'}</option>
+              <option value="media">{rf ? 'Deseable' : 'Media'}</option>
+              <option value="baja">{rf ? 'Opcional' : 'Baja'}</option>
             </Select>
           </div>
           <div>
@@ -113,24 +124,28 @@ export function RuleEditor({ rule, defaultClase, busy, onCancel, onSave }: {
         </div>
         <div>
           <div className="flex items-center justify-between">
-            <Label className="mb-0">Ejemplos (Dado · Cuando · Entonces)</Label>
+            <Label className="mb-0">{rf ? 'Criterios de aceptación (Dado · Cuando · Entonces)' : 'Ejemplos (Dado · Cuando · Entonces)'}</Label>
             <Button variant="ghost" disabled={scenarios.length >= 10} onClick={() => setScenarios((l) => [...l, { given: '', when: '', then: '' }])}>
               <Icon name="plus" className="w-4 h-4" />
-              Agregar ejemplo
+              {rf ? 'Agregar criterio' : 'Agregar ejemplo'}
             </Button>
           </div>
-          {scenarios.length === 0 && <p className="text-xs text-slate-400">Sin ejemplos. Con ejemplos concretos la prueba que se genera es más precisa.</p>}
+          {scenarios.length === 0 && (
+            <p className="text-xs text-slate-400">
+              {rf ? 'Sin criterios. Cada criterio dice cuándo la función está bien hecha y se vuelve una prueba.' : 'Sin ejemplos. Con ejemplos concretos la prueba que se genera es más precisa.'}
+            </p>
+          )}
           <ul className="mt-1 space-y-2">
             {scenarios.map((s, i) => (
               <li key={i} className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 space-y-1.5">
-                <Input aria-label={`Ejemplo ${i + 1}: dado`} placeholder="Dado (cómo está el sistema)" value={s.given} onChange={(e) => setScenario(i, 'given', e.target.value)} />
-                <Input aria-label={`Ejemplo ${i + 1}: cuando`} placeholder="Cuando (qué pasa)" value={s.when} onChange={(e) => setScenario(i, 'when', e.target.value)} />
-                <Input aria-label={`Ejemplo ${i + 1}: entonces`} placeholder="Entonces (qué debe ocurrir)" value={s.then} onChange={(e) => setScenario(i, 'then', e.target.value)} />
-                <Button variant="ghost" onClick={() => setScenarios((l) => l.filter((_, n) => n !== i))}>Quitar ejemplo</Button>
+                <Input aria-label={`${item} ${i + 1}: dado`} placeholder="Dado (cómo está el sistema)" value={s.given} onChange={(e) => setScenario(i, 'given', e.target.value)} />
+                <Input aria-label={`${item} ${i + 1}: cuando`} placeholder="Cuando (qué pasa)" value={s.when} onChange={(e) => setScenario(i, 'when', e.target.value)} />
+                <Input aria-label={`${item} ${i + 1}: entonces`} placeholder="Entonces (qué debe ocurrir)" value={s.then} onChange={(e) => setScenario(i, 'then', e.target.value)} />
+                <Button variant="ghost" onClick={() => setScenarios((l) => l.filter((_, n) => n !== i))}>{rf ? 'Quitar criterio' : 'Quitar ejemplo'}</Button>
               </li>
             ))}
           </ul>
-          {incomplete && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">Completa los tres campos de cada ejemplo o quítalo.</p>}
+          {incomplete && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">Completa los tres campos de cada {item.toLowerCase()} o quítalo.</p>}
         </div>
       </div>
       <div className="mt-5 flex justify-end gap-2">

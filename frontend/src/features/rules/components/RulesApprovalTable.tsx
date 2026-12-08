@@ -5,6 +5,7 @@ import { Button, Card, Chip, Icon, Modal, SegmentedControl, SeverityBadge, Spinn
 import { cn } from '@/shared/utils/cn'
 import { projectRulesQuery, RULES_FILENAME, rulesApi } from '../api/rules.api'
 import type { DoubtAnswer, ProjectRules, RuleApproval, RuleClass, RuleEdit, RuleNew, RulePreview } from '../types'
+import { PriorityBadge } from './PriorityBadge'
 import { RuleEditor } from './RuleEditor'
 import { saveText } from '../utils/rules'
 import { isConfirmation } from '../utils/steps'
@@ -67,12 +68,15 @@ function Row({ rule, open, selected, editable, busy, onToggle, onSelect, onResol
         <button type="button" onClick={onToggle} aria-expanded={open} aria-label={`${open ? 'Ocultar' : 'Ver'} ${rule.id}`} className="flex flex-1 items-start gap-2 min-w-0 text-left">
           <Icon name="chevron" className={open ? 'w-3.5 h-3.5 shrink-0 rotate-90 transition-transform' : 'w-3.5 h-3.5 shrink-0 transition-transform'} />
           <span className="font-mono text-xs text-slate-500 shrink-0">{rule.id}</span>
-          <span className="text-sm break-words min-w-0">{rule.title}</span>
+          <span className="text-sm break-words min-w-0">
+            {rule.actor && <span className="text-slate-500">Como {rule.actor}: </span>}
+            {rule.title}
+          </span>
           {rule.source && <span className="hidden md:inline shrink-0 max-w-[14rem] truncate text-xs text-slate-400" title={rule.source}>{rule.source}</span>}
         </button>
         <span className="hidden sm:flex items-center gap-1.5 shrink-0">
           <Chip tone={classOf(rule) === 'requerimiento' ? 'brand' : 'neutral'} title={classOf(rule) === 'requerimiento' ? 'Requerimiento funcional' : 'Regla de negocio'}>{classOf(rule) === 'requerimiento' ? 'RF' : 'RN'}</Chip>
-          <SeverityBadge sev={rule.severity} />
+          {classOf(rule) === 'requerimiento' ? <PriorityBadge sev={rule.severity} /> : <SeverityBadge sev={rule.severity} />}
           {rule.tipo && <Chip>{KIND_LABEL[rule.tipo] ?? rule.tipo}</Chip>}
           {doubts.length > 0 && <Chip tone="danger">{doubts.length} duda{doubts.length === 1 ? '' : 's'}</Chip>}
           <Chip tone={approval(rule) === 'aprobada' ? 'success' : 'neutral'} title={approval(rule) === 'aprobada' ? 'Aprobada: se verifica en el análisis' : 'Borrador: todavía no se verifica; apruébala cuando no tenga dudas'}>{approval(rule) === 'aprobada' ? (rule.approved_by === 'programa' ? 'Aprobada por el programa' : 'Aprobada') : 'Borrador'}</Chip>
@@ -112,6 +116,7 @@ function Row({ rule, open, selected, editable, busy, onToggle, onSelect, onResol
               </span>
             </blockquote>
           )}
+          {scenarios.length > 0 && classOf(rule) === 'requerimiento' && <p className="text-xs font-medium text-slate-500">Criterios de aceptación</p>}
           {scenarios.length > 0 && (
             <ul className="space-y-1.5">
               {scenarios.map((s, i) => (

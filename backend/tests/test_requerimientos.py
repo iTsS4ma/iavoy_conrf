@@ -196,3 +196,21 @@ def test_el_documento_se_guarda_al_importarlo(client, rid, monkeypatch):
     res = client.post("/api/reglas/importar", json={"filename": "Requisitos.docx", "data": base64.b64encode(data).decode(), "project_id": rid})
     assert res.status_code == 422 and "requerimientos funcionales" in res.json()["error"]["message"]
     assert seen == {"name": "Requisitos.docx", "repo": rid}
+
+
+def test_el_requerimiento_lleva_actor():
+    rule = {"clase": "requerimiento", "actor": "agente de soporte", "titulo": "Buscar un ticket por folio", "descripcion": "Como agente, quiero buscar tickets.",
+            "severidad": "alta", "tipo": "flujo", "dudas": [], "escenarios": []}
+    regla = {**rule, "clase": "regla", "actor": "nadie"}
+    rs = reglas.parse(importar.build_toml("Tienda", "Requisitos.docx", [rule, regla]))
+    assert rs.rules[0].actor == "agente de soporte"
+    # A una regla de negocio no se le pone actor
+    assert rs.rules[1].actor is None
+
+
+def test_editar_y_agregar_con_actor(client, rid):
+    client.put(f"/api/projects/{rid}/reglas", json={"content": MIXTO})
+    body = client.put(f"/api/projects/{rid}/reglas/regla/RF-001", json={"actor": "cajero"}).json()
+    assert _rules(body)["RF-001"]["actor"] == "cajero"
+    body = client.post(f"/api/projects/{rid}/reglas/manual", json={"clase": "requerimiento", "actor": "gerente", "title": "Ver ventas del día", "description": "Como gerente, quiero ver las ventas."}).json()
+    assert _rules(body)["RF-002"]["actor"] == "gerente"

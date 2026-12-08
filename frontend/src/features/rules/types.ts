@@ -101,6 +101,8 @@ export interface RulePreview {
   unconfirmed?: boolean
   /** 'requerimiento' = RF-### (requerimiento funcional); 'regla' = RN-### (regla de negocio). Mismo flujo */
   clase?: RuleClass
+  /** Requerimientos funcionales: quién usa la función («cajero») */
+  actor?: string | null
 }
 
 export type RuleClass = 'regla' | 'requerimiento'
@@ -108,6 +110,7 @@ export type RuleClass = 'regla' | 'requerimiento'
 /** Lo que se puede corregir de una regla o requerimiento (lo que no venga no cambia) */
 export interface RuleEdit {
   title?: string
+  actor?: string
   description?: string
   severity?: Severity
   tipo?: RuleKind
