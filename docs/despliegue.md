@@ -40,11 +40,14 @@ En `backend/.env`:
 | `SECRET_KEY` / `TOKEN_ENCRYPTION_KEY` | Fijarlas (no dejar que se generen) y respaldarlas: si cambian, las sesiones vencen y hay que volver a conectar GitHub |
 | `CLONES_PATH` | Una carpeta fuera de OneDrive/Dropbox con espacio suficiente |
 
-Arrancar con varios workers (los jobs viven en SQLite):
+Arrancar con **un solo worker**:
 
 ```bash
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+Con `--workers 2` «Preparar todo» falla: su avance vive en la memoria del proceso que lo corre y, si la consulta de avance
+cae en el otro worker, éste lo da por interrumpido («Se interrumpió porque el servidor se reinició»).
 
 El backend escucha solo en `127.0.0.1`: el único acceso desde fuera es el túnel.
 
