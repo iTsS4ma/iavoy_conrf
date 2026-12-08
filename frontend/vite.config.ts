@@ -6,7 +6,8 @@ import { defineConfig, loadEnv } from 'vite'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const target = env.VITE_PROXY_TARGET || 'http://localhost:8000'
+  // 127.0.0.1 y no localhost: en Windows localhost puede ir a ::1 (IPv6) y el backend escucha solo en IPv4
+  const target = env.VITE_PROXY_TARGET || 'http://127.0.0.1:8000'
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
@@ -18,6 +19,10 @@ export default defineConfig(({ mode }) => {
         '/api': { target, changeOrigin: true },
         '/ws': { target, ws: true, changeOrigin: true },
       },
+    },
+    // `vite preview` detrás de Cloudflare Tunnel: acepta las URL del túnel (si no, Vite bloquea el host desconocido)
+    preview: {
+      allowedHosts: ['.trycloudflare.com'],
     },
   }
 })

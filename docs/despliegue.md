@@ -76,8 +76,12 @@ cambia (túnel rápido), hay que actualizar la OAuth App y `FRONTEND_URL`.
 **Túnel rápido** (URL aleatoria, ideal para la demo):
 
 ```bash
-cloudflared tunnel --url http://localhost:5173
+cloudflared tunnel --url http://127.0.0.1:5173
 ```
+
+Usa `127.0.0.1` y no `localhost`: en Windows `localhost` puede resolverse a IPv6 (`::1`) y el frontend escucha solo en IPv4.
+`vite.config.ts` acepta los hosts `*.trycloudflare.com` en `vite preview` (`preview.allowedHosts`); con un dominio propio,
+agrégalo ahí.
 
 Copia la URL `https://….trycloudflare.com` que imprime y úsala en §2 y §4.
 
