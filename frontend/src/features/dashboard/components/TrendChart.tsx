@@ -13,7 +13,7 @@ const SERIES: { key: SeriesKey; label: string; color: string }[] = [
   { key: 'test', label: CAT.test.label, color: CAT.test.hex },
   { key: 'prac', label: CAT.prac.label, color: CAT.prac.hex },
   // Solo si algún análisis tuvo reglas de negocio medibles
-  { key: 'neg', label: 'Reglas de negocio', color: '#8b5cf6' },
+  { key: 'neg', label: 'Reglas y requerimientos', color: '#8b5cf6' },
 ]
 
 const valueOf = (h: HistoryPoint, k: SeriesKey) => (k === 'neg' ? (h.neg ?? null) : h[k])

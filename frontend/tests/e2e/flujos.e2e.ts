@@ -460,16 +460,16 @@ test('reglas de negocio: matriz de permisos, evidencia y prueba de fuerza (fase 
 test('reglas de negocio en el score: tablero y reporte muestran su nota aunque pese 0 %', async ({ page }) => {
   await page.goto('/dashboard')
   // api-pagos trae reglas medibles: su tarjeta lleva a la pestaña Reglas del reporte
-  const card = page.getByRole('link', { name: /Reglas de negocio/ })
+  const card = page.getByRole('link', { name: /Reglas y requerimientos/ })
   await expect(card).toBeVisible()
   await expect(card).toContainText('63/100')
-  await expect(page.getByRole('button', { name: 'Reglas de negocio' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reglas y requerimientos' })).toBeVisible()
   await card.click()
   await expect(page).toHaveURL(/tab=reglas/)
 
   // En el encabezado del reporte dice que no cuenta (peso 0 %)
   await openReport(page)
-  await expect(page.getByText(/Reglas de negocio:/)).toContainText('no cuenta en el score')
+  await expect(page.getByText(/Reglas y requerimientos:/)).toContainText('no cuenta en el score')
 })
 
 test('reglas del repositorio: se aprueban en la copia del proyecto y avisa que falta el commit', async ({ page }) => {

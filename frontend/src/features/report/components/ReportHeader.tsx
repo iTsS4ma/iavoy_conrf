@@ -141,13 +141,13 @@ export function ReportHeader({ report: r, cat, onCat, onShare, onRules }: Report
               <span className="w-8 h-8 rounded-lg grid place-items-center bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
                 <Icon name="check" className="w-4 h-4" />
               </span>
-              <span className="text-sm font-medium">Reglas de negocio</span>
+              <span className="text-sm font-medium">Reglas y requerimientos</span>
               <span className={cn('ml-auto text-xl font-bold tabular-nums', TONE[tone(r.scores.neg)].text)}>{r.scores.neg}</span>
             </div>
             <div className="mt-3">
               <ProgressBar value={r.scores.neg} className="bg-violet-500" />
             </div>
-            <p className="text-xs text-slate-500 mt-2">Peso de las que se cumplen · peso {Math.round(((r.weights.neg ?? 0) / sum) * 100)}%</p>
+            <p className="text-xs text-slate-500 mt-2">RN y RF que se cumplen · peso {Math.round(((r.weights.neg ?? 0) / sum) * 100)}%</p>
           </button>
         )}
       </div>
@@ -157,7 +157,7 @@ export function ReportHeader({ report: r, cat, onCat, onShare, onRules }: Report
       </p>
       {r.scores.neg != null && !neg && (
         <p className="mt-2 text-xs text-slate-500">
-          Reglas de negocio: <b className={TONE[tone(r.scores.neg)].text}>{r.scores.neg}</b> · no cuenta en el score (peso 0 %: se cambia en Configuración)
+          Reglas y requerimientos: <b className={TONE[tone(r.scores.neg)].text}>{r.scores.neg}</b> · no cuenta en el score (peso 0 %: se cambia en Configuración)
         </p>
       )}
     </Card>

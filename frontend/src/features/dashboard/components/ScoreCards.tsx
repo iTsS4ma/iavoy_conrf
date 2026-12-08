@@ -39,7 +39,7 @@ export function BusinessKpiCard({ repoId, reportId, value, prev }: { repoId: str
           <Icon name="check" />
         </span>
         <div className="min-w-0">
-          <p className="text-sm font-medium truncate">Reglas de negocio</p>
+          <p className="text-sm font-medium truncate">Reglas y requerimientos</p>
           <p className="text-xs text-slate-400">Reglas aprobadas · prueba o patrón</p>
         </div>
       </div>

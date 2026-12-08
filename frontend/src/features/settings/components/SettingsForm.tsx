@@ -89,7 +89,7 @@ export function SettingsForm({ repoId, repoName, initial, categoryScores }: Sett
                   <Icon name="check" className="w-4 h-4" />
                 </span>
                 <label htmlFor="w-neg" className="text-sm font-medium">
-                  Reglas de negocio
+                  Reglas de negocio y requerimientos
                 </label>
                 <span className="ml-auto font-mono text-sm font-semibold">{config.weights.neg ?? 0}%</span>
               </div>
@@ -104,7 +104,8 @@ export function SettingsForm({ repoId, repoName, initial, categoryScores }: Sett
                 className="w-full"
               />
               <p className="mt-1 text-xs text-slate-400">
-                0 % = se muestra pero no cuenta. Solo mide las reglas aprobadas que tienen prueba o patrón; con prueba rota o sin verificar no suben ni bajan la nota.
+                Una sola nota para las reglas de negocio (RN) y los requerimientos funcionales (RF): cuenta lo aprobado que tiene prueba
+                o patrón; con prueba rota o sin verificar no sube ni baja la nota. 0 % = se muestra pero no cuenta.
               </p>
             </div>
           </div>
