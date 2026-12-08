@@ -30,7 +30,8 @@ OPENAI_URL = "https://api.openai.com/v1"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 EMBED_DIM = 768
 EMBED_BATCH = 100
-TIMEOUT_S = 60
+# Un PDF largo con salida estructurada puede tardar más de un minuto con el modelo principal cargado
+TIMEOUT_S = 120
 # Un 503 (alta demanda) suele pasar en segundos: se reintenta una vez el mismo modelo
 BUSY_RETRY_WAIT_S = 1.5
 # Sin streaming (trabajos en segundo plano, importar): dos reintentos más, a 1,5 s y 6 s; con streaming (el chat, alguien
@@ -88,7 +89,7 @@ def to_openai_schema(schema: dict) -> dict:
 
 
 class LlmError(Exception):
-    """Fallo del proveedor. `kind`: "quota" (429) o "busy" (503); en ambos vale la pena usar el respaldo."""
+    """Fallo del proveedor. `kind`: "quota" (429) o "busy" (503 o tardó demasiado); en ambos vale la pena usar el respaldo."""
 
     def __init__(self, message: str, kind: str | None = None):
         super().__init__(message)
@@ -195,7 +196,8 @@ class LLM:
             try:
                 res = self.http.post(url, headers=headers, json=body)
             except httpx.TimeoutException as exc:
-                raise LlmError(f"{provider} tardó demasiado en responder") from exc
+                # Una demora se trata como saturación: así pasa al respaldo (3.5 Flash, Groq) en vez de rendirse
+                raise LlmError(f"{provider} tardó demasiado en responder", "busy") from exc
             except httpx.HTTPError as exc:
                 raise LlmError(f"No se pudo contactar a {provider} (falla de red)") from exc
             if res.status_code == 503 and attempt < len(waits):
@@ -316,7 +318,7 @@ class LLM:
                         text += "".join(p.get("text", "") for p in candidates[0].get("content", {}).get("parts", []) if not p.get("thought"))
                         emit(partial_answer(text))
             except httpx.TimeoutException as exc:
-                raise LlmError("Gemini tardó demasiado en responder") from exc
+                raise LlmError("Gemini tardó demasiado en responder", "busy") from exc
             except httpx.HTTPError as exc:
                 raise LlmError("No se pudo contactar a Gemini (falla de red)") from exc
             if not text:
@@ -374,7 +376,7 @@ class LLM:
                                 text += delta["content"]
                                 emit(partial_answer(text))
             except httpx.TimeoutException as exc:
-                raise LlmError("OpenAI tardó demasiado en responder") from exc
+                raise LlmError("OpenAI tardó demasiado en responder", "busy") from exc
             except httpx.HTTPError as exc:
                 raise LlmError("No se pudo contactar a OpenAI (falla de red)") from exc
             if not text:

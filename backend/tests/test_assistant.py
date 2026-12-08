@@ -247,6 +247,22 @@ def test_respaldo_entre_modelos_y_groq(settings, monkeypatch):
     assert seen == ["m1", "m2", "m2", "m2", "groq"] and result.model == "Groq · Llama 3.3" and result.data["answer"] == "de groq"
 
 
+def test_si_el_principal_tarda_demasiado_pasa_al_respaldo(settings):
+    # Antes una demora (timeout) no usaba el respaldo: la importación del documento fallaba con 503
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        model = request.url.path.rsplit("/", 1)[-1].split(":")[0]
+        seen.append(model)
+        if model == "m1":
+            raise httpx.ReadTimeout("lento", request=request)
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"answer": "ok", "sources": []}'}]}}]})
+
+    s = settings.model_copy(update={"gemini_api_key": "k", "gemini_model": "m1", "gemini_fallback_models": "m2"})
+    result = LLM(s, httpx.Client(transport=httpx.MockTransport(handler))).answer("s", [], {})
+    assert seen == ["m1", "m2"] and result.model == "M2"
+
+
 def test_error_no_recuperable_no_usa_respaldo(settings):
     seen: list[str] = []
     with pytest.raises(LlmError):
