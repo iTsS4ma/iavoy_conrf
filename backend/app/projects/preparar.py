@@ -281,6 +281,13 @@ class Flow:
                 view = await self.call(lambda s: harness_routes.create_harness(rid, s, uid, cfg, llm))
             else:
                 self.fail("arnes", "No se pudo preparar: falta configurar la clave de la IA o el repositorio no usa FastAPI, Flask ni Django.")
+        # El arnés que escribió la IA quedó mal escrito (p. ej. un error de sintaxis cuando el modelo cortó la respuesta):
+        # se pide uno nuevo una vez en vez de detenerse en «Comprobar que el proyecto arranca»
+        if view.harness is not None and getattr(view.harness, "errors", None) and view.harness.origin == "ia" and view.can_generate and self.llm is not None:
+            llm = self.llm
+            view = await self.call(lambda s: harness_routes.create_harness(rid, s, uid, cfg, llm))
+            if view.harness is not None and getattr(view.harness, "errors", None):
+                self.fail("arnes", f"La IA escribió el entorno de pruebas con un error ({view.harness.errors[0]}): reintenta en unos minutos.")
         origin = view.harness.origin if view.harness else None
         self.job.patch("arnes", "hecho", "Usé el conftest.py de tu repositorio" if origin == "repo" else "La IA lo preparó con el mapa de tu proyecto")
         self.check()

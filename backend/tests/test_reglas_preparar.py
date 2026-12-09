@@ -302,3 +302,23 @@ def test_si_el_servidor_se_reinicio_a_mitad_se_dice_y_se_puede_reintentar(tmp_pa
     loaded = preparar._saved(settings, "r1")
     pasos = {s.id: (s.status, s.note) for s in loaded.steps}
     assert loaded.running is False and pasos["reglas"] == ("hecho", "13 aprobadas") and pasos["arnes"] == ("fallo", preparar.INTERRUPTED)
+
+
+def test_un_arnes_de_la_ia_mal_escrito_se_pide_de_nuevo(monkeypatch):
+    # Antes se detenía en «Comprobar que el proyecto arranca» con «Corrige el arnés…: error de sintaxis»
+    fake = Rutas()
+    malo = NS(cloned=True, repo_harness=None, can_generate=True, sandbox=True,
+              harness=NS(origin="ia", smoke="pendiente", approved=False, smoke_message=None, errors=["línea 63: error de sintaxis"]))
+    bueno = NS(cloned=True, repo_harness=None, can_generate=True, sandbox=True,
+               harness=NS(origin="ia", smoke="paso", approved=True, smoke_message=None, errors=[]))
+    pedidos = []
+    fake.get_harness = lambda *a: malo
+    fake.create_harness = lambda *a: pedidos.append(1) or bueno
+    for name in ("rule_routes", "harness_routes", "test_routes"):
+        monkeypatch.setattr(preparar, name, fake)
+    monkeypatch.setattr(preparar.db, "session", lambda path: _NoConn())
+    job = preparar.Job(user_id="u1")
+    asyncio.run(preparar._work(preparar.Flow(NS(database_path=""), "r1", job, llm=object())))
+    assert pedidos == [1]
+    estados = {s.id: s.status for s in job.steps}
+    assert estados["arnes"] == "hecho" and estados["humo"] == "hecho"
