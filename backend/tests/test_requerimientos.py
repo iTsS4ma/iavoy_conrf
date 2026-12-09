@@ -214,3 +214,21 @@ def test_editar_y_agregar_con_actor(client, rid):
     assert _rules(body)["RF-001"]["actor"] == "cajero"
     body = client.post(f"/api/projects/{rid}/reglas/manual", json={"clase": "requerimiento", "actor": "gerente", "title": "Ver ventas del día", "description": "Como gerente, quiero ver las ventas."}).json()
     assert _rules(body)["RF-002"]["actor"] == "gerente"
+
+
+# ─── Al leer el documento: RN como en el programa original, RF con la estructura «El sistema debe + verbo + a quién + qué hará» ───
+
+
+
+def test_el_requerimiento_debe_tener_la_estructura():
+    bien = {"clase": "requerimiento", "descripcion": "El sistema debe permitir al organizador registrar escuderías con nombre y país.", "dudas": []}
+    mal = {"clase": "requerimiento", "descripcion": "Registrar escuderías.", "dudas": []}
+    regla = {"clase": "regla", "descripcion": "Una escudería tiene como máximo dos pilotos activos.", "dudas": []}
+    importar.check_requirement_form([bien, mal, regla])
+    assert bien["dudas"] == [] and regla["dudas"] == [] and mal["dudas"] == [importar.RF_FORM_DOUBT]
+
+
+def test_el_lector_pide_la_estructura_de_los_requerimientos():
+    assert "«El sistema debe» + VERBO EN INFINITIVO + A QUIÉN + QUÉ HARÁ" in importar.SYSTEM
+    # Las reglas de negocio siguen como en el programa original: la IA las redacta y separa las compuestas
+    assert "Separa SIEMPRE las reglas compuestas" in importar.SYSTEM and "un requerimiento funcional no se divide" in importar.SYSTEM

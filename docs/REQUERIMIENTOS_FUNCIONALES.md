@@ -28,14 +28,15 @@ presenta como lo que es: una función que el sistema debe ofrecer.
 
 | | Regla de negocio (RN) | Requerimiento funcional (RF) |
 |---|---|---|
-| Se escribe | Título + descripción | **Actor** («Como agente: Buscar tickets por folio») + acción + para qué (campo `actor` en el TOML) |
+| Se escribe | Como en el programa original: la IA la redacta (título + descripción) y separa las compuestas | La IA lo analiza y lo reescribe con la estructura **«El sistema debe + verbo en infinitivo + a quién + qué hará»** («El sistema debe permitir al organizador registrar escuderías»); el a quién queda también en `actor` |
 | Importancia | Gravedad: Alta / Media / Baja | **Prioridad**: Indispensable / Deseable / Opcional (es la misma `severidad`, leída como prioridad) |
 | Escenarios | Ejemplos | **Criterios de aceptación** |
 | Resultado | Cumple / No cumple / No implementada | **Implementado / Con fallas / No implementado** |
 | Resumen del reporte | «X de Y reglas se cumplen» | **Cobertura funcional**: X de Y funciones implementadas y funcionando, con barra |
 
-La IA extrae el actor, escribe el título como acción en infinitivo y la descripción como «Como <actor>, quiero <acción>
-para <para qué>»; también al escribir un requerimiento con tus palabras.
+Al leer el documento: las reglas de negocio se sacan igual que en el programa original; los requerimientos se reescriben
+con la estructura (uno por cada requerimiento del documento) y, si alguno no quedó así, se marca con una duda para
+corregirlo con «Editar». «Escribe con tus palabras» usa la misma estructura para los requerimientos.
 
 ## 2. Leer el documento subido
 

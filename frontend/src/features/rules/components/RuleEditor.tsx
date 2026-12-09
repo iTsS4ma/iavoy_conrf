@@ -88,11 +88,11 @@ export function RuleEditor({ rule, defaultClase, busy, onCancel, onSave }: {
           </div>
         )}
         <div>
-          <Label htmlFor="rule-title">{rf ? 'Qué debe poder hacer (acción)' : 'Título'}</Label>
-          <Input id="rule-title" value={title} maxLength={120} placeholder={rf ? 'Buscar un ticket por folio' : undefined} onChange={(e) => setTitle(e.target.value)} />
+          <Label htmlFor="rule-title">{rf ? 'Requerimiento (El sistema debe + verbo + a quién + qué hará)' : 'Título'}</Label>
+          <Input id="rule-title" value={title} maxLength={120} placeholder={rf ? 'El sistema debe permitir al organizador registrar escuderías' : undefined} onChange={(e) => setTitle(e.target.value)} />
         </div>
         <div>
-          <Label htmlFor="rule-description">{rf ? 'Para qué y qué debe pasar' : 'Descripción'}</Label>
+          <Label htmlFor="rule-description">{rf ? 'Descripción (misma estructura, con el detalle)' : 'Descripción'}</Label>
           <textarea id="rule-description" value={description} maxLength={2000} rows={3} onChange={(e) => setDescription(e.target.value)} className={areaClass} />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">

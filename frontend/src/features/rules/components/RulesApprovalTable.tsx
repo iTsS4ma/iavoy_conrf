@@ -69,7 +69,6 @@ function Row({ rule, open, selected, editable, busy, onToggle, onSelect, onResol
           <Icon name="chevron" className={open ? 'w-3.5 h-3.5 shrink-0 rotate-90 transition-transform' : 'w-3.5 h-3.5 shrink-0 transition-transform'} />
           <span className="font-mono text-xs text-slate-500 shrink-0">{rule.id}</span>
           <span className="text-sm break-words min-w-0">
-            {rule.actor && <span className="text-slate-500">Como {rule.actor}: </span>}
             {rule.title}
           </span>
           {rule.source && <span className="hidden md:inline shrink-0 max-w-[14rem] truncate text-xs text-slate-400" title={rule.source}>{rule.source}</span>}

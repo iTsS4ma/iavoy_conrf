@@ -692,8 +692,8 @@ test('requerimientos funcionales: su propio apartado, se agregan, se editan, se 
   await expect(dialog.getByRole('heading', { name: 'Agregar un requerimiento funcional' })).toBeVisible()
   // Un requerimiento se escribe distinto: actor, acción, para qué, prioridad y criterios de aceptación
   await dialog.getByLabel('Quién lo usa (actor)').fill('agente')
-  await dialog.getByLabel('Qué debe poder hacer (acción)').fill('Buscar tickets por folio')
-  await dialog.getByLabel('Para qué y qué debe pasar').fill('Como agente, quiero buscar un ticket por su folio para atender más rápido.')
+  await dialog.getByLabel(/^Requerimiento \(El sistema debe/).fill('El sistema debe permitir al agente buscar tickets por folio')
+  await dialog.getByLabel(/^Descripción \(misma estructura/).fill('El sistema debe permitir al agente buscar un ticket por su folio y abrirlo.')
   await dialog.getByLabel('Prioridad').selectOption('alta')
   await dialog.getByRole('button', { name: 'Agregar criterio' }).click()
   await dialog.getByLabel('Criterio 1: dado').fill('el ticket T-10 existe')
@@ -702,18 +702,17 @@ test('requerimientos funcionales: su propio apartado, se agregan, se editan, se 
   await dialog.getByRole('button', { name: 'Guardar' }).click()
   await expect(dialog).toBeHidden()
   const rf = page.getByRole('heading', { name: 'Aprobación de requerimientos funcionales' }).locator('xpath=../..')
-  await expect(rf.getByText('Buscar tickets por folio')).toBeVisible()
-  await expect(rf.getByText('Como agente:')).toBeVisible()
+  await expect(rf.getByText('El sistema debe permitir al agente buscar tickets por folio')).toBeVisible()
   await expect(rf.getByText('Indispensable')).toBeVisible()
   await expect(rf.getByRole('button', { name: /Ver RN-/ })).toHaveCount(0)
 
   // Editar y quitar
   await rf.getByRole('button', { name: 'Ver RF-001' }).click()
   await rf.getByRole('button', { name: 'Editar RF-001' }).click()
-  await page.getByRole('dialog').getByLabel('Qué debe poder hacer (acción)').fill('Buscar tickets por folio o cliente')
+  await page.getByRole('dialog').getByLabel(/^Requerimiento \(El sistema debe/).fill('El sistema debe permitir al agente buscar tickets por folio o cliente')
   await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
-  await expect(rf.getByText('Buscar tickets por folio o cliente')).toBeVisible()
+  await expect(rf.getByText('El sistema debe permitir al agente buscar tickets por folio o cliente')).toBeVisible()
 
   // Las reglas de negocio no se mezclan con el requerimiento
   await page.getByRole('tab', { name: 'Reglas de negocio' }).click()
