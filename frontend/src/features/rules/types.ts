@@ -506,4 +506,8 @@ export interface PrepareView {
   summary: string | null
   started_at: string | null
   finished_at: string | null
+  /** Análisis que el programa lanzó solo al terminar, para que el reporte muestre estos resultados (se sigue en /analyze/jobs/{id}) */
+  analysis_job?: string | null
+  /** Por qué no se pudo lanzar ese análisis (p. ej. ya había uno en curso) */
+  analysis_error?: string | null
 }

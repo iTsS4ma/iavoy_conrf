@@ -1,5 +1,6 @@
 import { rulesApi } from '@/features/rules/api/rules.api'
 import type { PrepareStep, PrepareStepId, PrepareView } from '@/features/rules/types'
+import { reanalyze } from './db'
 
 /**
  * «Preparar todo» del backend simulado (app.projects.preparar): encadena los mismos pasos llamando a las rutas
@@ -27,7 +28,7 @@ const jobs = new Map<string, Job>()
 const fresh = (): PrepareStep[] => STEPS.map(([id, label]) => ({ id, label, status: 'pendiente', note: null }))
 const out = (job: Job | undefined): PrepareView =>
   job
-    ? { running: job.running, steps: job.steps.map((s) => ({ ...s })), summary: job.summary, started_at: job.started_at, finished_at: job.finished_at }
+    ? { running: job.running, steps: job.steps.map((s) => ({ ...s })), summary: job.summary, started_at: job.started_at, finished_at: job.finished_at, analysis_job: job.analysis_job ?? null, analysis_error: job.analysis_error ?? null }
     : { running: false, steps: fresh(), summary: null, started_at: null, finished_at: null }
 
 class Stop extends Error {}
@@ -145,6 +146,14 @@ async function flow(repoId: string, job: Job) {
   patch('revision', 'hecho', `${trusted.length} aprobadas solas${pendingReview ? ` · ${pendingReview} esperan tu revisión (pruebas que no pasaron todos los controles)` : ''}${unread}`)
   void read
   job.summary = 'Listo. El siguiente análisis usará estas reglas y pruebas.'
+  // Como el servidor: se lanza solo un análisis nuevo para que el reporte muestre estos resultados
+  if (!job.cancelled) {
+    const started = reanalyze(repoId)
+    if (typeof started === 'string' && started.startsWith('job-')) {
+      job.analysis_job = started
+      job.summary = 'Listo. Estoy analizando el repositorio otra vez para actualizar el reporte con estas reglas y pruebas.'
+    } else job.analysis_error = typeof started === 'string' ? started : 'No se pudo lanzar el análisis'
+  }
 }
 
 export function prepareView(repoId: string): PrepareView {

@@ -33,10 +33,13 @@ export function useAutoVerify(repoId: string) {
     if (running && approvedStep === 'hecho') void queryClient.invalidateQueries({ queryKey: projectRulesQuery(repoId).queryKey, exact: true })
   }, [running, approvedStep, repoId, queryClient])
 
-  // Al terminar, lo demás de las reglas (tabla, arnés, pruebas) se vuelve a leer
+  // Al terminar, lo demás de las reglas (tabla, arnés, pruebas) se vuelve a leer, y la lista de repos (ya hay un análisis en curso)
   const wasRunning = useRef(false)
   useEffect(() => {
-    if (wasRunning.current && !running) void queryClient.invalidateQueries({ queryKey: ['rules', repoId] })
+    if (wasRunning.current && !running) {
+      void queryClient.invalidateQueries({ queryKey: ['rules', repoId] })
+      void queryClient.invalidateQueries({ queryKey: ['repos'] })
+    }
     wasRunning.current = running
   }, [running, repoId, queryClient])
 
@@ -60,5 +63,5 @@ export function useAutoVerify(repoId: string) {
   const steps = view?.steps ?? []
   // Un error al lanzar (p. ej. ya estaba corriendo desde otra pestaña) se muestra en el primer paso
   const shown = error && steps.length ? steps.map((s, i) => (i === 0 ? { ...s, status: 'fallo' as const, note: error } : s)) : steps
-  return { steps: shown, running, summary: view?.summary ?? null, run, stop }
+  return { steps: shown, running, summary: view?.summary ?? null, analysisJob: view?.analysis_job ?? null, analysisError: view?.analysis_error ?? null, run, stop }
 }

@@ -56,6 +56,7 @@ POLL_SECONDS = 2.0
 MAX_WAIT_SECONDS = 15 * 60
 STOPPED = "Detenido"
 DONE = "Listo. El siguiente análisis usará estas reglas y pruebas."
+REFRESHING = "Listo. Estoy analizando el repositorio otra vez para actualizar el reporte con estas reglas y pruebas."
 
 
 @dataclass
@@ -75,6 +76,9 @@ class Job:
     started_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat(timespec="seconds"))
     finished_at: str | None = None
     cancelled: bool = False
+    # Análisis que se lanzó solo al terminar, para que el reporte tenga estos resultados (None = no se lanzó)
+    analysis_job: str | None = None
+    analysis_error: str | None = None
     task: asyncio.Task | None = field(default=None, repr=False)
     # Dónde se guarda (para verlo después de reiniciar el servidor); None = solo en memoria
     path: Path | None = field(default=None, repr=False)
@@ -91,6 +95,7 @@ class Job:
         data = {
             "user_id": self.user_id, "steps": [vars(s) for s in self.steps], "running": self.running, "summary": self.summary,
             "started_at": self.started_at, "finished_at": self.finished_at,
+            "analysis_job": self.analysis_job, "analysis_error": self.analysis_error,
         }
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -120,6 +125,7 @@ def _saved(settings: Settings, repo_id: str) -> Job | None:
         job = Job(
             user_id=data["user_id"], steps=[Step(**st) for st in data["steps"]], running=False, summary=data.get("summary"),
             started_at=data["started_at"], finished_at=data.get("finished_at"), path=path,
+            analysis_job=data.get("analysis_job"), analysis_error=data.get("analysis_error"),
         )
     except (KeyError, TypeError):
         return None
@@ -165,6 +171,9 @@ class PrepareView(BaseModel):
     summary: str | None
     started_at: str | None
     finished_at: str | None
+    # El análisis que actualiza el reporte (se sigue en /analyze/jobs/{id}); el error si no se pudo lanzar
+    analysis_job: str | None = None
+    analysis_error: str | None = None
 
 
 def _out(job: Job | None) -> PrepareView:
@@ -172,6 +181,7 @@ def _out(job: Job | None) -> PrepareView:
         return PrepareView(running=False, steps=[StepOut(id=i, label=label, status="pendiente", note=None) for i, label in STEPS], summary=None, started_at=None, finished_at=None)
     return PrepareView(
         running=job.running, steps=[StepOut(**vars(s)) for s in job.steps], summary=job.summary, started_at=job.started_at, finished_at=job.finished_at,
+        analysis_job=job.analysis_job, analysis_error=job.analysis_error,
     )
 
 
@@ -283,11 +293,14 @@ class Flow:
                 self.fail("arnes", "No se pudo preparar: falta configurar la clave de la IA o el repositorio no usa FastAPI, Flask ni Django.")
         # El arnés que escribió la IA quedó mal escrito (p. ej. un error de sintaxis cuando el modelo cortó la respuesta):
         # se pide uno nuevo una vez en vez de detenerse en «Comprobar que el proyecto arranca»
-        if view.harness is not None and getattr(view.harness, "errors", None) and view.harness.origin == "ia" and view.can_generate and self.llm is not None:
-            llm = self.llm
-            view = await self.call(lambda s: harness_routes.create_harness(rid, s, uid, cfg, llm))
-            if view.harness is not None and getattr(view.harness, "errors", None):
-                self.fail("arnes", f"La IA escribió el entorno de pruebas con un error ({view.harness.errors[0]}): reintenta en unos minutos.")
+        # (hasta 2 intentos; en cada uno la IA ve qué estaba mal en el anterior)
+        for _ in range(2):
+            if not (view.harness is not None and getattr(view.harness, "errors", None) and view.harness.origin == "ia"
+                    and view.can_generate and self.llm is not None):
+                break
+            view = await self.call(lambda s, llm=self.llm: harness_routes.create_harness(rid, s, uid, cfg, llm))
+        if view.harness is not None and getattr(view.harness, "errors", None) and view.harness.origin == "ia":
+            self.fail("arnes", f"La IA escribió el entorno de pruebas con un error ({view.harness.errors[0]}): reintenta en unos minutos.")
         origin = view.harness.origin if view.harness else None
         self.job.patch("arnes", "hecho", "Usé el conftest.py de tu repositorio" if origin == "repo" else "La IA lo preparó con el mapa de tu proyecto")
         self.check()
@@ -453,10 +466,41 @@ def trusted_by_program(row) -> bool:
     return t.run.verdict == "no_cumple" and not getattr(row, "repo_tests", 0)
 
 
+def refresh_report(settings: Settings, repo_id: str, user_id: str) -> str:
+    """
+    Lanza un análisis nuevo del repo (misma URL y rama) para que el reporte muestre las reglas y pruebas recién
+    preparadas sin que el equipo tenga que ir a «Nuevo preanálisis». Devuelve el id del job. ApiError si no se puede
+    (p. ej. ya hay un análisis en curso).
+    """
+    from app.analysis import router as analysis_routes
+
+    conn = db.connect(settings.database_path)
+    try:
+        repo = conn.execute("SELECT url, branch FROM repos WHERE id = ?", (repo_id,)).fetchone()
+        if repo is None:
+            raise ApiError(404, "not_found", "Repositorio no encontrado")
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            job = analysis_routes._start(conn, analysis_routes.get_jobs(), settings, user_id, repo["url"], repo["branch"] or "main")
+        return job.id
+    finally:
+        conn.close()
+
+
 async def _work(flow: Flow) -> None:
     job = flow.job
     try:
         await flow.run()
+        # Sin pasos fallidos: se actualiza el reporte con un análisis nuevo
+        if job.summary == DONE and not job.cancelled:
+            try:
+                job.analysis_job = refresh_report(flow.settings, flow.repo_id, job.user_id)
+                job.summary = REFRESHING
+            except ApiError as exc:
+                job.analysis_error = exc.message
+            except Exception as exc:  # el flujo ya terminó bien: solo se avisa que el reporte no se actualizó solo
+                log.exception("Análisis automático tras «Preparar todo» de %s", flow.repo_id)
+                job.analysis_error = f"No pude lanzar el análisis: {exc}"
     except Stop as exc:
         if str(exc) == STOPPED:
             for s in job.steps:

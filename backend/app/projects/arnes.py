@@ -203,6 +203,16 @@ def smoke_failure(row) -> tuple[str, str] | None:
     return row["code"], "\n".join([row["smoke_message"] or "", *tests]).strip()
 
 
+def invalid_failure(row, mp, allowed) -> tuple[str, str] | None:
+    """(arnés, qué está mal) si el arnés actual lo propuso la IA y no pasa la revisión (sintaxis, reglas del arnés…)."""
+    if row is None or row["origin"] != "ia":
+        return None
+    check = arnes.validate(row["code"], mp, allowed)
+    if check.valid:
+        return None
+    return row["code"], "El arnés anterior no pasó la revisión, corrige esto: " + "; ".join(check.errors)
+
+
 @router.post("/api/projects/{project_id}/reglas/arnes", response_model=HarnessView)
 async def create_harness(project_id: str, store: Analyses, user_id: UserId, settings: Config, llm: Annotated[LLM, Depends(get_llm)]) -> HarnessView:
     """La IA propone el arnés con el mapa y el código del proyecto. Reemplaza al anterior y deja la prueba de humo pendiente."""
@@ -212,7 +222,10 @@ async def create_harness(project_id: str, store: Analyses, user_id: UserId, sett
     mp = await asyncio.to_thread(_map, ws)
     hs = HarnessStore(store.conn)
     try:
-        proposed = await asyncio.to_thread(arnes.generate, llm, ws.root, mp, _allowed(ws), smoke_failure(hs.get(project_id)))
+        previous = hs.get(project_id)
+        # La IA ve por qué falló el anterior: no arrancó (prueba de humo) o quedó mal escrito (revisión)
+        feedback = smoke_failure(previous) or invalid_failure(previous, mp, _allowed(ws))
+        proposed = await asyncio.to_thread(arnes.generate, llm, ws.root, mp, _allowed(ws), feedback)
     except arnes.HarnessError as exc:
         raise ApiError(422, exc.code, str(exc)) from exc
     except LlmError as exc:

@@ -22,6 +22,14 @@ dudas       = []
 '''
 
 
+@pytest.fixture(autouse=True)
+def sin_analisis_automatico(monkeypatch):
+    """En estas pruebas no se lanza el análisis que actualiza el reporte al terminar (tiene su propia prueba)."""
+    def no(*a):
+        raise preparar.ApiError(409, "already_running", "Ya hay un análisis en curso para este repositorio")
+    monkeypatch.setattr(preparar, "refresh_report", no)
+
+
 @pytest.fixture
 def rid(client) -> str:
     return wait_done(client, client.post("/api/analyze", json={"url": URL}).json()["job_id"])["repo_id"]
@@ -322,3 +330,48 @@ def test_un_arnes_de_la_ia_mal_escrito_se_pide_de_nuevo(monkeypatch):
     assert pedidos == [1]
     estados = {s.id: s.status for s in job.steps}
     assert estados["arnes"] == "hecho" and estados["humo"] == "hecho"
+
+
+def test_al_terminar_se_lanza_un_analisis_que_actualiza_el_reporte(monkeypatch):
+    fake = Rutas()
+    for name in ("rule_routes", "harness_routes", "test_routes"):
+        monkeypatch.setattr(preparar, name, fake)
+    monkeypatch.setattr(preparar.db, "session", lambda path: _NoConn())
+    lanzados = []
+    monkeypatch.setattr(preparar, "refresh_report", lambda settings, repo_id, user_id: lanzados.append((repo_id, user_id)) or "job-123")
+    job = preparar.Job(user_id="u1")
+    asyncio.run(preparar._work(preparar.Flow(NS(database_path=""), "r1", job, llm=object())))
+
+    assert lanzados == [("r1", "u1")]
+    assert job.summary == preparar.REFRESHING and job.analysis_job == "job-123" and job.analysis_error is None
+    assert preparar._out(job).analysis_job == "job-123"
+
+
+def test_si_no_se_puede_lanzar_el_analisis_se_avisa_sin_romper_lo_preparado(monkeypatch):
+    fake = Rutas()
+    for name in ("rule_routes", "harness_routes", "test_routes"):
+        monkeypatch.setattr(preparar, name, fake)
+    monkeypatch.setattr(preparar.db, "session", lambda path: _NoConn())
+    job = preparar.Job(user_id="u1")
+    asyncio.run(preparar._work(preparar.Flow(NS(database_path=""), "r1", job, llm=object())))
+
+    assert job.summary == preparar.DONE and job.analysis_job is None
+    assert job.analysis_error == "Ya hay un análisis en curso para este repositorio"
+
+
+def test_lanza_el_analisis_con_la_url_y_la_rama_del_repo(client, rid, monkeypatch):
+    from app.analysis import router as analysis_routes
+    llamadas = []
+
+    def start(conn, jobs, settings, user_id, url, branch, **kw):
+        llamadas.append((url, branch))
+        return NS(id="job-nuevo")
+    monkeypatch.setattr(analysis_routes, "_start", start)
+    monkeypatch.undo()  # quita también el stub automático de refresh_report
+    monkeypatch.setattr(analysis_routes, "_start", start)
+    settings = client.app.dependency_overrides.get(preparar.Config.__metadata__[0].dependency, None)
+    from app.config import get_settings
+    cfg = settings() if settings else get_settings()
+    user = client.get("/api/auth/me").json()["id"]
+    assert preparar.refresh_report(cfg, rid, user) == "job-nuevo"
+    assert llamadas and llamadas[0][0].startswith("https://github.com/")

@@ -539,9 +539,12 @@ test('reglas de negocio: «Preparar todo» hace solo el arnés, las pruebas y la
   await page.getByRole('tab', { name: 'Reglas de negocio' }).click()
   await expect(page.getByRole('list', { name: 'Avance de la preparación' })).toBeVisible()
   // Termina con el resumen y sin pasos fallidos
-  await expect(page.getByText('Listo. El siguiente análisis usará estas reglas y pruebas.')).toBeVisible({ timeout: 90_000 })
+  // Al terminar, el reporte se actualiza solo: el programa lanza un análisis nuevo
+  await expect(page.getByText('Listo. Estoy analizando el repositorio otra vez para actualizar el reporte')).toBeVisible({ timeout: 90_000 })
   await expect(steps.getByText(/aprobadas solas/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Volver a preparar' })).toBeVisible()
+  await page.getByRole('link', { name: 'Ver cómo se actualiza el reporte' }).click()
+  await expect(page).toHaveURL(/\/analyze\/jobs\/job-/)
 })
 
 /** Configuración de bot-soporte con las 3 reglas de «Requerimientos.pdf» importadas y guardadas (todas en borrador). */

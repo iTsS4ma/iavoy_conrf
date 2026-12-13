@@ -1,4 +1,6 @@
 import { useCallback, useState } from 'react'
+import { Link } from 'react-router'
+import { paths } from '@/shared/constants/paths'
 import { Button, Card, Icon, Modal, Spinner } from '@/shared/ui'
 import { cn } from '@/shared/utils/cn'
 import { useAutoVerify, type AutoStatus } from '../hooks/useAutoVerify'
@@ -15,7 +17,7 @@ function StepIcon({ status }: { status: AutoStatus }) {
  * programa no puede decidir solo (reglas con dudas, errores que explica en una frase).
  */
 export function AutoVerifyCard({ repoId }: { repoId: string }) {
-  const { steps, running, summary, run, stop } = useAutoVerify(repoId)
+  const { steps, running, summary, analysisJob, analysisError, run, stop } = useAutoVerify(repoId)
   const started = steps.some((s) => s.status !== 'pendiente')
   const failed = steps.some((s) => s.status === 'fallo')
   const [help, setHelp] = useState(false)
@@ -62,6 +64,24 @@ export function AutoVerifyCard({ repoId }: { repoId: string }) {
         </ol>
       )}
       {summary && <p className="mt-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">{summary}</p>}
+      {!running && analysisJob && (
+        <Link
+          to={paths.job(analysisJob)}
+          className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 dark:text-brand-400 hover:underline"
+        >
+          <Icon name="bolt" className="w-4 h-4" />
+          Ver cómo se actualiza el reporte
+        </Link>
+      )}
+      {!running && analysisError && (
+        <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+          No pude actualizar el reporte solo: {analysisError}{' '}
+          <Link to={paths.analyze()} className="font-medium underline">
+            Analiza el repositorio
+          </Link>{' '}
+          cuando termine.
+        </p>
+      )}
       {help && <TestsHelp onClose={closeHelp} />}
     </Card>
   )
@@ -96,7 +116,7 @@ function TestsHelp({ onClose }: { onClose: () => void }) {
             </li>
           ))}
         </ol>
-        <p className="mt-4 text-sm text-slate-500">Al terminar, vuelve a analizar y mira el resultado por regla en la vista Reglas del reporte.</p>
+        <p className="mt-4 text-sm text-slate-500">Al terminar, el programa vuelve a analizar el repositorio solo y el reporte se actualiza con el resultado de cada regla y requerimiento.</p>
         <div className="mt-5 flex justify-end">
           <Button onClick={onClose}>Entendido</Button>
         </div>

@@ -171,6 +171,10 @@ Escribe el cuerpo de un `conftest.py` de pytest con estos fixtures de NOMBRE FIJ
   Expón la fábrica de sesiones de esa base temporal en un fixture (`sesiones`) y úsala en `como` y en los `crear_*`
   cuando creen datos con el ORM. NUNCA uses el engine ni la fábrica de sesiones REAL del proyecto (las que el mapa marca
   como "engine" o "fabrica", p. ej. `SessionLocal`): apuntan a la base real, que en las pruebas no tiene tablas.
+  Si el proyecto abre la base con `sqlite3.connect(ruta)` (una ruta en su configuración, p. ej. `DATABASE`), usa un
+  ARCHIVO dentro de `tmp_path` (`str(tmp_path / "prueba.db")`), NUNCA `":memory:"` ni `"sqlite://"`: cada conexión
+  nueva vería una base vacía y `GET /` respondería 500 («no such table»). Pásale esa ruta en la configuración con la
+  que el proyecto crea sus tablas (como en su `conftest.py`, si tiene uno).
 
 Ya existen en el archivo (NO los escribas ni los importes): `PreparacionFallida`, `preparar(condicion, motivo)` y la
 clase `Reloj` (con `ahora()`, `ir_a(momento)` y `avanzar(**timedelta)`).

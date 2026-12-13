@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico.
 
+
+## [Sin publicar] — Reporte actualizado al terminar «Preparar todo»
+
+- Al terminar «Preparar todo» (o «Volver a preparar») sin fallas, el programa lanza solo un análisis nuevo del repo (misma URL y rama) para que el reporte muestre el resultado de cada regla y requerimiento: ya no hay que ir a «Nuevo preanálisis». La tarjeta enlaza al avance de ese análisis; si no se pudo lanzar (p. ej. ya había uno en curso), lo dice.
+
 ## [Sin publicar] — Reglas de negocio verificables (docs/PROPUESTA_REGLAS_VERIFICABLES.md)
 
 ### Agregado
