@@ -439,6 +439,11 @@ def missing_endpoints(endpoints: list[str], project_map: mapa.ProjectMap) -> lis
 
 def unapproved_note(row) -> str | None:
     """Qué se sabe de una prueba que corrió y nadie aprobó (no cuenta en el análisis hasta aprobarla)."""
+    if row["kind"] == "no_implementada":
+        # Antes decía «pulsa Preparar todo», que no lo resolvía: hace falta que una persona confirme que no existe
+        return "La IA no encontró esta función en el código, pero todavía no cuenta: confírmalo en Configuración → Reglas"
+    if row["kind"] == "fuera_del_codigo":
+        return "La IA dice que esto no está en el código (es de proceso), pero todavía no cuenta: confírmalo en Configuración → Reglas"
     if row["kind"] != "prueba" or not row["run_result"] or row["run_hash"] != arnes.code_hash(row["code"]):
         return None
     verdict = json.loads(row["run_result"]).get("verdict")

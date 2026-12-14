@@ -70,6 +70,22 @@ function decision(row: RuleTestRow): Decision {
   }
 }
 
+/**
+ * La IA dijo que la función no existe en el código: nadie lo confirmaba y quedaba «Sin verificar» para siempre (con
+ * anime-tracker, RF-001, RF-003 y RF-008). Se pregunta como cualquier otra decisión.
+ */
+function absentDecision(row: RuleTestRow): Decision {
+  const notes: string[] = []
+  if (row.repo_tests > 0) notes.push(`El repositorio trae ${row.repo_tests === 1 ? 'su propia prueba' : `${row.repo_tests} pruebas propias`} de esto: puede que sí exista.`)
+  return {
+    row, passes: false, notes,
+    finding: `La IA buscó en el código y no encontró esta función${row.test?.reason ? `: ${clip(row.test.reason)}` : '.'}`,
+    question: '¿Es correcto que todavía no está hecha?',
+    yes: 'Sí, no está hecha',
+    no: 'No, sí existe: escribe la prueba',
+  }
+}
+
 /** Por qué se rompió la prueba, en una frase: el error del primer caso que falló o el resumen de la corrida */
 export function brokenReason(row: RuleTestRow): string {
   const run = row.test?.run
@@ -80,8 +96,9 @@ export function brokenReason(row: RuleTestRow): string {
 export function reviewPlan(view: RuleTestsView | undefined): ReviewPlan {
   const rows = view?.rules ?? []
   const waiting = rows.filter((r) => r.test?.kind === 'prueba' && !r.test.approved && (r.test.run?.verdict === 'cumple' || r.test.run?.verdict === 'no_cumple'))
+  const absent = rows.filter((r) => r.test?.kind === 'no_implementada' && !r.test.approved)
   return {
-    decisions: waiting.filter((r) => !isWeak(r)).map(decision),
+    decisions: [...absent.map(absentDecision), ...waiting.filter((r) => !isWeak(r)).map(decision)],
     weak: waiting.filter(isWeak),
     broken: rows.filter((r) => r.test?.kind === 'prueba' && !r.test.approved && r.test.run?.verdict === 'prueba_rota'),
     missing: rows.filter((r) => !r.test).length,

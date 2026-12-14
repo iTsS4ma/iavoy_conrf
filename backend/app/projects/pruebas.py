@@ -652,6 +652,11 @@ def reject_test(project_id: str, rule_id: str, store: Analyses, user_id: UserId,
         run = json.loads(row["run_result"])
         msgs = [f"{t.get('name')}: {t.get('message')}" for t in run.get("tests") or [] if t.get("message")]
         why = "\n".join(msgs) or str(run.get("detail") or "")
+    if row["kind"] == "no_implementada":
+        why = (
+            f"Dijiste que no está implementada ({row['reason'] or 'sin motivo'}), pero la persona dice que SÍ existe en el código: "
+            "búscala bien (rutas, formularios y funciones) y escribe la prueba."
+        )
     why = why or "La prueba no comprueba bien lo que pide la regla."
     data = _rejected_all(settings, project_id)
     data[rule_id] = {"rule_hash": row["rule_hash"], "code": row["code"], "why": why}

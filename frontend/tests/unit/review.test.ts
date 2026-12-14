@@ -54,6 +54,15 @@ describe('reviewPlan', () => {
     expect(plan.broken.map((r) => r.id)).toEqual(['RN-004'])
   })
 
+  it('si la IA dice que la función no existe, se pregunta (antes quedaba «Sin verificar» sin dónde confirmarlo)', () => {
+    const absent = { ...test('cumple', null, { kind: 'no_implementada', reason: 'No hay ruta para exportar a CSV' }), run: null }
+    const plan = reviewPlan(view([row('RF-008', absent, 'sin_revisar'), row('RF-001', { ...absent, approved: true }, 'sin_revisar')]))
+    expect(plan.decisions.map((d) => d.row.id)).toEqual(['RF-008'])
+    const [d] = plan.decisions
+    expect(d.finding).toBe('La IA buscó en el código y no encontró esta función: No hay ruta para exportar a CSV')
+    expect([d.question, d.yes, d.no]).toEqual(['¿Es correcto que todavía no está hecha?', 'Sí, no está hecha', 'No, sí existe: escribe la prueba'])
+  })
+
   it('sin pruebas no hay nada que revisar', () => {
     expect(reviewPlan(undefined)).toEqual({ decisions: [], weak: [], broken: [], missing: 0, ready: 0 })
   })

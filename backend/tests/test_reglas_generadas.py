@@ -523,7 +523,8 @@ def test_una_prueba_sin_aprobar_dice_lo_que_se_sabe_en_el_reporte():
     assert pruebas.unapproved_note(row("no_cumple")).startswith("Su prueba falla, pero todavía no cuenta")
     # Sin correr con su código actual no se sabe nada
     assert pruebas.unapproved_note(row("cumple", run_hash="otro")) is None
-    assert pruebas.unapproved_note(row("cumple", kind="no_implementada")) is None
+    # «No implementada» sin confirmar: se pide confirmarla (antes no decía nada y quedaba «sin verificar» sin salida)
+    assert "confírmalo en Configuración" in pruebas.unapproved_note(row("cumple", kind="no_implementada"))
 
 
 def test_una_prueba_rota_sin_aprobar_dice_que_se_escribe_de_nuevo():
@@ -631,3 +632,20 @@ def test_rechazar_una_prueba_la_quita_y_guarda_que_reporto(client, settings):
     rutas_pruebas.forget_rejected(settings, rid, "RN-006")
     assert rutas_pruebas._rejected_all(settings, rid) == {}
     assert client.post(f"/api/projects/{rid}/reglas/pruebas/RN-006/rechazar").status_code == 404
+
+
+def test_una_regla_que_la_ia_dice_no_implementada_pide_confirmacion_y_se_puede_rechazar(client, settings):
+    from app.analyses.reglas_store import RuleTestsStore
+    from app.db import session
+    from app.projects import pruebas as rutas_pruebas
+
+    rid = wait_done(client, client.post("/api/analyze", json={"url": URL}).json()["job_id"])["repo_id"]
+    with session(settings.database_path) as conn:
+        RuleTestsStore(conn).save(rid, "RF-001", "h", kind="no_implementada", tipo="flujo", file="tests/x.py", code="", origin="ia",
+                                  user_id=None, assumptions=[], endpoints=[], reason="No encontré la ruta de registro", model="m")
+        row = RuleTestsStore(conn).get(rid, "RF-001")
+    # Antes decía «pulsa Preparar todo», que no lo resolvía
+    assert "confírmalo en Configuración" in pruebas.unapproved_note(row)
+    assert client.post(f"/api/projects/{rid}/reglas/pruebas/RF-001/rechazar").status_code == 200
+    why = rutas_pruebas._rejected_all(settings, rid)["RF-001"]["why"]
+    assert "SÍ existe en el código" in why and "No encontré la ruta de registro" in why
