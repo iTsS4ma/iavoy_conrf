@@ -310,6 +310,7 @@ export const handlers = [
     return view ? json(view) : fail(404, 'no_test', `${params.ruleId as string} todavía no tiene prueba: genérala primero`)
   })),
   http.delete(EP.rules.test(':projectId', ':ruleId'), route(({ params }) => json(ruleTests.removeTest(params.projectId as string, params.ruleId as string)))),
+  http.post(EP.rules.testReject(':projectId', ':ruleId'), route(({ params }) => json(ruleTests.removeTest(params.projectId as string, params.ruleId as string)))),
   // Fase 5: matriz de permisos, evidencia de apoyo y prueba de fuerza (esta sigue en segundo plano)
   http.get(EP.rules.testMatrix(':projectId', ':ruleId'), route(({ params }) => json(ruleTests.getMatrix(params.projectId as string, params.ruleId as string)))),
   http.put(EP.rules.testMatrix(':projectId', ':ruleId'), route(async ({ request, params }) => {

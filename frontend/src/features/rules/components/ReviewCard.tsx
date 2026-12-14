@@ -63,10 +63,11 @@ export function ReviewCard({ repoId }: { repoId: string }) {
     onError: (e) => toast(e.message, { tone: 'err' }),
   })
   const discard = useMutation({
-    mutationFn: (id: string) => rulesApi.removeTest(repoId, id),
+    // «No»: se guarda qué reportó la prueba para que la IA no repita el error al escribirla de nuevo
+    mutationFn: (id: string) => rulesApi.rejectTest(repoId, id),
     onSuccess: (view, id) => {
       save(view)
-      toast(`${id}: prueba descartada. «Arreglarlas» escribe una nueva.`)
+      toast(`${id}: anotado. «Arreglarlas» la escribe de nuevo sin repetir ese error.`)
     },
     onError: (e) => toast(e.message, { tone: 'err' }),
   })

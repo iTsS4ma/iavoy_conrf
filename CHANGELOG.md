@@ -6,6 +6,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 ## [Sin publicar] — Reporte actualizado al terminar «Preparar todo»
 
 - Al terminar «Preparar todo» (o «Volver a preparar») sin fallas, el programa lanza solo un análisis nuevo del repo (misma URL y rama) para que el reporte muestre el resultado de cada regla y requerimiento: ya no hay que ir a «Nuevo preanálisis». La tarjeta enlaza al avance de ese análisis; si no se pudo lanzar (p. ej. ya había uno en curso), lo dice.
+- Los pasos 3 y 4 se marcan como hechos y «Siguiente» ya no pide volver a analizar: mientras corre ese análisis dice «Actualizando el reporte» (con su avance) y al terminar lleva al reporte nuevo.
+- «No, la prueba se equivocó» ya no solo borra la prueba: guarda qué reportó y, al escribirla de nuevo («Arreglarlas»), la IA recibe ese error para no repetirlo (con anime-tracker escribía dos veces «Completado» cuando el código dice «Completada»). Las pruebas de apps con formularios siguen las redirecciones antes de buscar el aviso y copian los textos exactos del código.
 
 ## [Sin publicar] — Reglas de negocio verificables (docs/PROPUESTA_REGLAS_VERIFICABLES.md)
 

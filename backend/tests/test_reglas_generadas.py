@@ -593,3 +593,41 @@ def test_desaprobar_conserva_la_corrida():
     row = ts.get("r1", "RN-001")
     assert (row["approved_by"], row["approved_hash"], row["run_status"]) == (None, None, "hecho")
     assert json.loads(row["run_result"])["verdict"] == "no_cumple"
+
+
+def test_una_prueba_que_la_persona_rechazo_se_escribe_sin_repetir_el_error(mp, harness):
+    # Corrida real (anime-tracker): la IA escribió dos veces «Completado» y el código dice «Completada»
+    llm = FakeLLM(reply(hand_test("RN-002")))
+    anterior = "def test_rn002_viejo(como):\n    pass\n"
+    reporte = "test_rn002_viejo: AssertionError: Se esperaba estado 'Completado', se obtuvo Completada"
+    g = pruebas.generate(llm, INVENTARIO, mp, harness, RULES["RN-002"], rejected=(anterior, reporte))
+    turns = llm.calls[0]
+    assert [t.role for t in turns] == ["user", "model", "user"] and "test_rn002_viejo" in turns[1].text
+    assert "la PRUEBA está mal, no el código" in turns[2].text and "'Completado'" in turns[2].text and g.kind == "prueba"
+
+
+def test_rechazar_una_prueba_la_quita_y_guarda_que_reporto(client, settings):
+    from app.analyses.reglas_store import RuleTestsStore
+    from app.db import session
+    from app.projects import pruebas as rutas_pruebas
+    from tests.test_analysis import URL, wait_done
+
+    rid = wait_done(client, client.post("/api/analyze", json={"url": URL}).json()["job_id"])["repo_id"]
+    run = {"verdict": "no_cumple", "tests": [{"name": "test_rn006", "message": "AssertionError: 'Completado' != 'Completada'"}]}
+    with session(settings.database_path) as conn:
+        store = RuleTestsStore(conn)
+        store.save(rid, "RN-006", "h-regla", kind="prueba", tipo="datos", file="tests/x.py", code="def test_rn006():\n    pass\n",
+                   origin="ia", user_id=None, assumptions=[], endpoints=[], reason=None, model="m")
+        conn.execute("UPDATE business_rule_tests SET run_result = ? WHERE repo_id = ? AND rule_id = 'RN-006'", (json.dumps(run), rid))
+        conn.commit()
+
+    assert client.post(f"/api/projects/{rid}/reglas/pruebas/RN-006/rechazar").status_code == 200
+    with session(settings.database_path) as conn:
+        assert RuleTestsStore(conn).get(rid, "RN-006") is None
+    guardada = rutas_pruebas._rejected_all(settings, rid)["RN-006"]
+    assert guardada["code"].startswith("def test_rn006") and "'Completado'" in guardada["why"] and guardada["rule_hash"] == "h-regla"
+    # Con otra versión de la regla ya no aplica; al escribirla de nuevo se olvida
+    assert rutas_pruebas.rejected_of(settings, rid, RULES["RN-006"]) is None
+    rutas_pruebas.forget_rejected(settings, rid, "RN-006")
+    assert rutas_pruebas._rejected_all(settings, rid) == {}
+    assert client.post(f"/api/projects/{rid}/reglas/pruebas/RN-006/rechazar").status_code == 404

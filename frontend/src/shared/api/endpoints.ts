@@ -84,6 +84,8 @@ export const EP = {
     testsUnapprove: (projectId: string) => `/api/projects/${projectId}/reglas/pruebas/desaprobar`,
     /** PUT (editar) / DELETE de la prueba de una regla */
     test: (projectId: string, ruleId: string) => `/api/projects/${projectId}/reglas/pruebas/${ruleId}`,
+    /** POST: «la prueba se equivocó» — la quita y guarda qué reportó para no repetir el error al escribirla de nuevo */
+    testReject: (projectId: string, ruleId: string) => `/api/projects/${projectId}/reglas/pruebas/${ruleId}/rechazar`,
     /** GET / PUT de la matriz de permisos de una regla (la prueba sale de la tabla, sin IA) */
     testMatrix: (projectId: string, ruleId: string) => `/api/projects/${projectId}/reglas/pruebas/${ruleId}/matriz`,
     /** POST: dónde parece estar implementada la regla (IA, no cuenta) */

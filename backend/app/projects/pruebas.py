@@ -24,6 +24,7 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Response
@@ -389,6 +390,40 @@ def broken_of(settings: Settings, repo_id: str, rule: reglas.BusinessRule) -> tu
     return row["code"], "\n".join(why) or str(run.get("detail") or "")
 
 
+def _rejected_path(settings: Settings, repo_id: str) -> Path:
+    return Path(settings.database_path).resolve().parent / "pruebas_rechazadas" / f"{repo_id}.json"
+
+
+def _rejected_all(settings: Settings, repo_id: str) -> dict:
+    try:
+        return json.loads(_rejected_path(settings, repo_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _rejected_save(settings: Settings, repo_id: str, data: dict) -> None:
+    path = _rejected_path(settings, repo_id)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        log.warning("No se pudo guardar la prueba rechazada en %s", path, exc_info=True)
+
+
+def rejected_of(settings: Settings, repo_id: str, rule: reglas.BusinessRule) -> tuple[str, str] | None:
+    """(código, qué reportó) de la prueba que una persona marcó como equivocada, si la regla no cambió desde entonces."""
+    item = _rejected_all(settings, repo_id).get(rule.id)
+    if not item or item.get("rule_hash") != pruebas.rule_hash(rule):
+        return None
+    return item["code"], item["why"]
+
+
+def forget_rejected(settings: Settings, repo_id: str, rule_id: str) -> None:
+    data = _rejected_all(settings, repo_id)
+    if data.pop(rule_id, None) is not None:
+        _rejected_save(settings, repo_id, data)
+
+
 def weak_of(settings: Settings, repo_id: str, rule: reglas.BusinessRule) -> tuple[str, list[str]] | None:
     """(código, cambios que no notó) si la prueba actual pasa pero la prueba de fuerza la dejó parcial o débil."""
     with db.session(settings.database_path) as conn:
@@ -418,9 +453,10 @@ async def _generate(settings: Settings, repo_id: str, llm: LLM, ids: list[str], 
             if rule is None or ctx.harness is None:
                 continue
             try:
-                broken = broken_of(settings, repo_id, rule)
-                weak = None if broken else weak_of(settings, repo_id, rule)
-                g = await asyncio.to_thread(pruebas.generate, llm, ctx.ws.root, mp, ctx.harness, rule, allowed, broken, weak)
+                rejected = rejected_of(settings, repo_id, rule)
+                broken = None if rejected else broken_of(settings, repo_id, rule)
+                weak = None if rejected or broken else weak_of(settings, repo_id, rule)
+                g = await asyncio.to_thread(pruebas.generate, llm, ctx.ws.root, mp, ctx.harness, rule, allowed, broken, weak, rejected)
             except pruebas.GenerationError as exc:
                 messages.append(f"{rid}: {exc}")
                 continue
@@ -435,6 +471,8 @@ async def _generate(settings: Settings, repo_id: str, llm: LLM, ids: list[str], 
                     repo_id, rid, pruebas.rule_hash(rule), kind=g.kind, tipo=g.tipo, file=pruebas.test_path(rule), code=g.code, origin="ia",
                     user_id=user_id, assumptions=g.assumptions, endpoints=g.endpoints, reason=g.reason or None, model=g.model,
                 )
+            # La nueva ya tomó en cuenta el error: la siguiente vez se escribe sin esa nota
+            forget_rejected(settings, repo_id, rid)
             busy.done += 1
     except Exception as exc:  # cualquier falla se le muestra al equipo, no se pierde
         log.exception("Generación de pruebas de %s", repo_id)
@@ -594,6 +632,31 @@ def delete_test(project_id: str, rule_id: str, store: Analyses, user_id: UserId,
     require_repo(store, user_id, project_id)
     _require_free(project_id)
     RuleTestsStore(store.conn).delete(project_id, rule_id)
+    return _view(store.conn, settings, project_id)
+
+
+@router.post("/api/projects/{project_id}/reglas/pruebas/{rule_id}/rechazar", response_model=TestsView)
+def reject_test(project_id: str, rule_id: str, store: Analyses, user_id: UserId, settings: Config) -> TestsView:
+    """
+    «No, la prueba se equivocó»: se descarta la prueba y se guarda qué reportó, para que al escribirla de nuevo
+    («Arreglarlas» o «Preparar todo») la IA no repita el error. Antes solo se borraba y la IA volvía a fallar igual.
+    """
+    require_repo(store, user_id, project_id)
+    _require_free(project_id)
+    ts = RuleTestsStore(store.conn)
+    row = ts.get(project_id, rule_id)
+    if row is None:
+        raise ApiError(404, "no_test", f"{rule_id} no tiene prueba")
+    why = ""
+    if row["run_result"]:
+        run = json.loads(row["run_result"])
+        msgs = [f"{t.get('name')}: {t.get('message')}" for t in run.get("tests") or [] if t.get("message")]
+        why = "\n".join(msgs) or str(run.get("detail") or "")
+    why = why or "La prueba no comprueba bien lo que pide la regla."
+    data = _rejected_all(settings, project_id)
+    data[rule_id] = {"rule_hash": row["rule_hash"], "code": row["code"], "why": why}
+    _rejected_save(settings, project_id, data)
+    ts.delete(project_id, rule_id)
     return _view(store.conn, settings, project_id)
 
 

@@ -63,6 +63,7 @@ export const rulesApi = {
   unapproveTests: (repoId: string, ids: string[]) => http.post<RuleTestsView>(EP.rules.testsUnapprove(repoId), { ids }),
   editTest: (repoId: string, ruleId: string, code: string) => http.put<RuleTestsView>(EP.rules.test(repoId, ruleId), { code }),
   removeTest: (repoId: string, ruleId: string) => http.delete<RuleTestsView>(EP.rules.test(repoId, ruleId)),
+  rejectTest: (repoId: string, ruleId: string) => http.post<RuleTestsView>(EP.rules.testReject(repoId, ruleId)),
   exportTests: (repoId: string, name: string) => download(EP.rules.export(repoId), {}, name),
   matrix: (repoId: string, ruleId: string) => http.get<PermissionMatrix>(EP.rules.testMatrix(repoId, ruleId)),
   /** Guarda la matriz y escribe su prueba (sin IA); `cells` = acción → rol → permitido | prohibido | null */

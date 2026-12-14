@@ -4,7 +4,7 @@ export const FLOW_STEPS = [
   { title: 'Importar', text: 'Al analizar, el programa saca las reglas del documento del repo o, si no trae, te propone unas.' },
   { title: 'Preguntas y aprobación', text: 'Contesta Sí o No a lo ambiguo y aprueba las reglas. Solo lo aprobado se verifica.' },
   { title: 'Preparar todo', text: 'El programa prepara el entorno, escribe las pruebas y las corre.' },
-  { title: 'Resultado', text: 'Analiza el repositorio y mira qué reglas se cumplen.' },
+  { title: 'Resultado', text: 'El programa vuelve a analizar el repositorio solo y el reporte dice qué se cumple.' },
 ] as const
 
 const isDraft = (r: RulePreview) => (r.status ?? 'aprobada') === 'borrador'

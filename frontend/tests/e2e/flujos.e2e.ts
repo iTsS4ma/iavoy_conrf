@@ -543,6 +543,12 @@ test('reglas de negocio: «Preparar todo» hace solo el arnés, las pruebas y la
   await expect(page.getByText('Listo. Estoy analizando el repositorio otra vez para actualizar el reporte')).toBeVisible({ timeout: 90_000 })
   await expect(steps.getByText(/aprobadas solas/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Volver a preparar' })).toBeVisible()
+  // Los pasos 3 y 4 se marcan y «Siguiente» lleva al reporte actualizado, sin decir que hay que volver a analizar
+  const status = page.getByRole('status').filter({ hasText: 'Siguiente:' })
+  await expect(status).toContainText('Listo: el reporte ya tiene el resultado de tus reglas y requerimientos.', { timeout: 60_000 })
+  await expect(status).not.toContainText('analiza el repositorio de nuevo')
+  await expect(page.getByRole('button', { name: 'Paso 3: Preparar todo' }).locator('svg')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Paso 4: Resultado' }).locator('svg')).toBeVisible()
   await page.getByRole('link', { name: 'Ver cómo se actualiza el reporte' }).click()
   await expect(page).toHaveURL(/\/analyze\/jobs\/job-/)
 })

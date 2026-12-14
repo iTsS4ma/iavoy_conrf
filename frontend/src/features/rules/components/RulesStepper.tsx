@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
+import { analysisApi } from '@/features/analysis'
 import { reposApi } from '@/features/repos'
 import { toast } from '@/shared/hooks/useToast'
 import { paths } from '@/shared/constants/paths'
@@ -26,16 +27,38 @@ export function RulesStepper({ repoId, rules, step, onStep, contradictions = 0 }
   // Mientras «Preparar todo» corre (en el servidor), lo siguiente es esperar, no pulsarlo otra vez
   const prepared = useQuery({ ...prepareQuery(repoId), enabled: false }).data
   const done2 = !prepared?.running && Boolean(prepared?.summary) && done === 2
-  const next = prepared?.running
+  // El análisis que «Preparar todo» lanzó solo al terminar: mientras corre se sigue; al acabar, el reporte ya tiene el resultado
+  const jobId = done2 ? (prepared?.analysis_job ?? null) : null
+  const refresh = useQuery({
+    queryKey: ['analysis-job', jobId],
+    queryFn: () => analysisApi.get(jobId as string),
+    enabled: Boolean(jobId),
+    refetchInterval: (q) => (q.state.data?.status === 'running' ? 3000 : false),
+  }).data
+  const reportReady = Boolean(jobId) && refresh?.status === 'done'
+  const next: { text: string; step: number; label: string; href?: string } = prepared?.running
     ? { text: '«Preparar todo» está trabajando: puedes cerrar esta pestaña y volver después.', step: 2, label: 'Ver el avance' }
-    : done2
-      ? { text: 'Listo: analiza el repositorio de nuevo para ver qué reglas se cumplen.', step: 3, label: 'Ver el resultado' }
-      : nextAction(rules, contradictions)
+    : jobId && refresh?.status === 'running'
+      ? { text: 'Actualizando el reporte: el programa está analizando el repositorio con estas pruebas.', step: 3, label: 'Ver el avance', href: paths.job(jobId) }
+      : reportReady
+        ? {
+            text: 'Listo: el reporte ya tiene el resultado de tus reglas y requerimientos.',
+            step: 3,
+            label: 'Ver el reporte',
+            href: paths.report(repoId, refresh?.report_id ?? 'latest', { tab: 'reglas' }),
+          }
+        : jobId && refresh && refresh.status !== 'running'
+          ? { text: 'El análisis que actualiza el reporte no terminó: analiza el repositorio de nuevo.', step: 3, label: 'Ver el resultado' }
+          : done2 && !jobId
+            ? { text: 'Listo: analiza el repositorio de nuevo para ver qué reglas se cumplen.', step: 3, label: 'Ver el resultado' }
+            : done2
+              ? { text: 'Actualizando el reporte: el programa está analizando el repositorio con estas pruebas.', step: 3, label: 'Ver el resultado' }
+              : nextAction(rules, contradictions)
   return (
     <Card className="p-5">
       <ol className="grid grid-cols-2 lg:grid-cols-4 gap-2" aria-label="Pasos">
         {FLOW_STEPS.map((s, i) => {
-          const finished = i < done
+          const finished = i < done || (i === 2 && done2) || (i === 3 && reportReady)
           return (
             <li key={s.title}>
               <button
@@ -69,7 +92,11 @@ export function RulesStepper({ repoId, rules, step, onStep, contradictions = 0 }
         <span>
           <b>Siguiente:</b> {next.text}
         </span>
-        {step !== next.step ? (
+        {next.href ? (
+          <Link to={next.href} className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
+            {next.label}
+          </Link>
+        ) : step !== next.step ? (
           <Button onClick={() => onStep(next.step)}>{next.label}</Button>
         ) : step === 2 ? (
           <Button variant="secondary" onClick={() => onStep(3)}>
@@ -94,7 +121,7 @@ export function ResultStep({ repoId, inReport = false }: { repoId: string; inRep
     <Card className="p-5">
       <h2 className="font-semibold">Resultado</h2>
       <p className="mt-1 text-sm text-slate-500">
-        Cuando las reglas estén aprobadas y preparadas, analiza el repositorio: el reporte dice qué reglas se cumplen, cuáles no y qué corregir.
+        Al terminar «Preparar todo», el programa analiza el repositorio solo y el reporte dice qué reglas y requerimientos se cumplen, cuáles no y qué corregir. Si cambias el código, analízalo de nuevo.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {inReport ? (

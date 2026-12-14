@@ -316,6 +316,10 @@ HTML_NOTE = """ESTA APP RESPONDE PÁGINAS HTML CON FORMULARIOS, NO UNA API JSON.
 - El *Entonces* de un rechazo se comprueba en la BASE, con el fixture del arnés que da acceso a ella (`sesiones` u otro
   que el arnés exponga): el registro no existe o el dato no cambió (cuenta antes y después). Si el código muestra el
   aviso con `flash`, comprueba además que su texto EXACTO aparece en `r.get_data(as_text=True)`.
+  Como la app redirige después de procesar el formulario, el aviso está en la página SIGUIENTE: envía con
+  `follow_redirects=True` antes de buscarlo (con anime-tracker la prueba buscó el aviso en «Redirecting...» y falló).
+- Los textos que el código calcula o guarda (estados, etiquetas, mensajes) se copian EXACTOS de sus constantes, sin
+  traducirlos ni cambiarles género o número (anime-tracker dice «Completada», no «Completado»).
 - Toda prueba de un rechazo incluye también el caso VÁLIDO más cercano y comprueba en la base que ese SÍ se guardó
   (el 2.º piloto activo se acepta y el 3.º no; posiciones 1 y 2 se guardan, dos veces la 1 no). Sin eso la prueba pasa
   también con un código que no guarda nada o que rechaza todo (con f1-pitwall, 6 pruebas siguieron pasando así).
@@ -523,6 +527,24 @@ def repair_turns(code: str, failure: str) -> list[Turn]:
     ]
 
 
+def rejected_turns(code: str, why: str) -> list[Turn]:
+    """
+    La prueba anterior y por qué una persona dijo que la PRUEBA se equivocó (no el código): para que la IA no repita el
+    error al escribirla de nuevo (con anime-tracker la IA escribió dos veces «Completado» cuando el código dice «Completada»).
+    """
+    return [
+        Turn("model", json.dumps({"codigo": code}, ensure_ascii=False)),
+        Turn(
+            "user",
+            "Una persona del equipo revisó esta prueba y dijo que la PRUEBA está mal, no el código: el código sí hace lo que pide "
+            f"la regla. Esto fue lo que la prueba reportó:\n{why[:1500]}\n"
+            "Escríbela de nuevo sin repetir ese error: usa los valores EXACTOS que tiene el código del proyecto (textos, estados, "
+            "mensajes, códigos de respuesta), sigue las redirecciones (`follow_redirects=True`) antes de buscar un mensaje en la "
+            "página y no inventes nombres. Comprueba lo mismo que pide la regla. Mismo formato JSON, con \"codigo\".",
+        ),
+    ]
+
+
 def harden_turns(code: str, survivors: list[str]) -> list[Turn]:
     """
     La prueba anterior pasa, pero también pasó con el código cambiado a propósito (prueba de fuerza): se le muestran
@@ -546,18 +568,25 @@ def harden_turns(code: str, survivors: list[str]) -> list[Turn]:
 def generate(
     llm: LLM, root: Path, project_map: mapa.ProjectMap, harness_code: str, rule: reglas.BusinessRule,
     allowed: set[str] = frozenset(), broken: tuple[str, str] | None = None, weak: tuple[str, list[str]] | None = None,
+    rejected: tuple[str, str] | None = None,
 ) -> Generated:
     """
     Bloqueante (red). LlmError si Gemini falla; GenerationError si la respuesta no sirve. Si la prueba no pasa la
     validación (sintaxis, fixtures, nombres), se le devuelven los errores a la IA una vez para que la corrija.
     Una regla con `tipo = "proceso"` no llama a la IA: es fuera del código. `broken` = (código, por qué se rompió) de la
     prueba anterior, que se corrió y falló al preparar el escenario: se le pide corregirla. `weak` = (código, cambios que
-    no notó) de una prueba que pasa pero salió floja en la prueba de fuerza: se le pide endurecerla.
+    no notó) de una prueba que pasa pero salió floja en la prueba de fuerza: se le pide endurecerla. `rejected` = (código,
+    qué reportó) de una prueba que una persona marcó como equivocada: se le pide no repetir el error.
     """
     if rule.process:
         return Generated("fuera_del_codigo", "proceso", "", [], [], "", 'Regla de proceso (tipo = "proceso"): no está en el código')
     question = Turn("user", prompt(root, project_map, harness_code, rule))
-    feedback = repair_turns(*broken) if broken is not None else harden_turns(*weak) if weak is not None else None
+    feedback = (
+        rejected_turns(*rejected) if rejected is not None
+        else repair_turns(*broken) if broken is not None
+        else harden_turns(*weak) if weak is not None
+        else None
+    )
     if feedback is not None:
         data, model = _answer(llm, [question, *feedback])
         if not str(data.get("codigo") or "").strip():
